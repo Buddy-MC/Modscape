@@ -302,7 +302,10 @@ public final class DataConverter1201 {
         String[] parts = np.split("/", 4);
         String dir = parts.length > 2 ? parts[2] : "";
         if (model) {
-            if (root.isJsonObject()) vanillaTextureRenames(root.getAsJsonObject(), c);
+            if (root.isJsonObject()) {
+                vanillaTextureRenames(root.getAsJsonObject(), c);
+                if (snapModelRotations(root.getAsJsonObject())) c.hit("model_rotation");
+            }
             generic(root, c, true);
             outs.add(new Out(np, bytes(root)));
         } else if (patchouli) {
@@ -692,6 +695,35 @@ public final class DataConverter1201 {
             textures.addProperty(k, prefixed ? "minecraft:" + renamed : renamed);
             c.hit("vanilla_texture");
         }
+    }
+
+    /**
+     * 1.20.1 accepted any element rotation angle; 1.21.1's {@code BlockElementRotation} codec only allows
+     * -45/-22.5/0/22.5/45, and a model with another value fails to load. Snap to the nearest allowed angle.
+     */
+    private static boolean snapModelRotations(JsonObject model) {
+        if (!(model.get("elements") instanceof JsonArray elements)) return false;
+        boolean changed = false;
+        for (JsonElement e : elements) {
+            if (!(e instanceof JsonObject element) || !(element.get("rotation") instanceof JsonObject rotation)) continue;
+            JsonElement angle = rotation.get("angle");
+            if (angle == null || !angle.isJsonPrimitive() || !angle.getAsJsonPrimitive().isNumber()) continue;
+            double value = angle.getAsDouble();
+            double best = value;
+            double distance = Double.MAX_VALUE;
+            for (double allowed : new double[] {-45, -22.5, 0, 22.5, 45}) {
+                double d = Math.abs(value - allowed);
+                if (d < distance) {
+                    distance = d;
+                    best = allowed;
+                }
+            }
+            if (distance > 1.0E-6) {
+                rotation.addProperty("angle", best);
+                changed = true;
+            }
+        }
+        return changed;
     }
 
     /** Walks any JSON: {@code forge:} type/loader/condition ids, {@code forge:} tags, renamed ids, {@code forge_data}, model parents. */
