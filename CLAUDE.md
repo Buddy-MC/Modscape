@@ -48,6 +48,9 @@ Say plainly in commits and replies what was not tested in a game client. Pushing
   JEI support comes from the generic 1.20.1 JEI 15 -> 19 bridge over the mods' own plugins, never from per-mod categories.
   Acceptance mods are fixtures, never code paths; when one fails, fix the general mechanism it exposes (remap table, API
   shim, data-pack translation, JEI bridge, mixin/refmap handling).
+  The layer translates Minecraft/Forge, not another mod's API: when a 1.21.1 target mod changes its own methods, a 1.20.1
+  addon compiled against the old API is the downstream mod's porting problem, not a layer defect; do not add a bridge keyed
+  by that mod.
   **Scope: enhance the 1.20.1 lane only.** The 1.7.10 and 1.12.2 layers are imported as-is; do not change them.
   **Enforced:** `tools/dev/check_mod_specific.py` (part of `./gradlew check`) fails when a specific mod's name (`tools/dev/mod-names.txt`) shows up in the
   core; it is a floor, not a license - passing it does not make a special case acceptable. Existing mentions are frozen in
