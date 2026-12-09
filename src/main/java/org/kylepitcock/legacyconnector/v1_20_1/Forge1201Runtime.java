@@ -37,6 +37,15 @@ public final class Forge1201Runtime {
     private Forge1201Runtime() {
     }
 
+    /** The FML mod ids of the jars the loader translated through the 1.20.1 in-place lane. */
+    public static Set<String> legacyModIds() {
+        return Set.copyOf(modIds);
+    }
+
+    public static boolean isLegacyMod(String id) {
+        return id != null && modIds.contains(id);
+    }
+
     public static void init(IEventBus modBus) {
         modIds = new HashSet<>(Arrays.asList(Flags.FORGE1201_MODS.get("").split(",")));
         modIds.remove("");

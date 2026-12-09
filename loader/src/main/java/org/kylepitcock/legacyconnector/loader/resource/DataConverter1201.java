@@ -382,6 +382,14 @@ public final class DataConverter1201 {
 
     /** Converts a whole set of entries (a jar's resources);{@code pack.mcmeta} is brought to the 1.21.1 formats, using what the set contains. */
     public static Map<String, byte[]> convertAll(Map<String, byte[]> entries, Stats stats) {
+        return convertAll(entries, stats, false);
+    }
+
+    /**
+     * @param lateRecipes keep recipe files under {@link #LATE_RECIPE_PREFIX} instead of the mod's own data pack, so the
+     *        runtime can serve them from the bottom recipe pack after the native mods' own registration
+     */
+    public static Map<String, byte[]> convertAll(Map<String, byte[]> entries, Stats stats, boolean lateRecipes) {
         entries = applyOverlays(entries, stats);
         boolean hasAssets = false;
         boolean hasData = false;
@@ -416,7 +424,23 @@ public final class DataConverter1201 {
             }
         }
         emptyTagsForUnknownReferences(out, stats);
+        if (lateRecipes) {
+            Map<String, byte[]> moved = new LinkedHashMap<>();
+            for (var e : out.entrySet()) {
+                moved.put(isRecipeData(e.getKey()) ? LATE_RECIPE_PREFIX + e.getKey() : e.getKey(), e.getValue());
+            }
+            out = moved;
+        }
         return out;
+    }
+
+    /** Marker under which the loader keeps translated recipes out of the mod's own data pack. */
+    public static final String LATE_RECIPE_PREFIX = "legacyconnector-late-recipes/";
+
+    private static boolean isRecipeData(String path) {
+        if (!path.startsWith("data/")) return false;
+        String[] p = path.split("/", 4);
+        return p.length >= 4 && p[2].equals("recipe");
     }
 
     /**

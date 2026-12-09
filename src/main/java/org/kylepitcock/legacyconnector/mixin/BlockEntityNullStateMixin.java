@@ -3,7 +3,7 @@ package org.kylepitcock.legacyconnector.mixin;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
-import org.kylepitcock.legacyconnector.core.LegacyMods;
+import org.kylepitcock.legacyconnector.v1_20_1.Forge1201Runtime;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -27,7 +27,7 @@ public abstract class BlockEntityNullStateMixin {
         }
         BlockEntity self = (BlockEntity) (Object) this;
         var typeKey = BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(self.getType());
-        if (typeKey != null && LegacyMods.byLegacyId(typeKey.getNamespace()) != null) {
+        if (typeKey != null && Forge1201Runtime.isLegacyMod(typeKey.getNamespace())) {
             ci.cancel();
         }
     }

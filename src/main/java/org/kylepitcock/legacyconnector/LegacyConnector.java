@@ -245,6 +245,8 @@ public final class LegacyConnector {
         GeneratedPack.addRecipeContributor((type, out) -> {
             if (type == net.minecraft.server.packs.PackType.SERVER_DATA) org.kylepitcock.legacyconnector.vb1_7_3.RecipesB173.generate(out);
         });
+        // translated 1.20.1 recipes: served from the bottom pack, after the native mods' own registration
+        GeneratedPack.addRecipeContributor(new org.kylepitcock.legacyconnector.v1_20_1.migrate.LateRecipes1201());
 
         IEventBus game = NeoForge.EVENT_BUS;
         // translated 1.20.1 mods read enchantments in their tags-updated handlers: the registries of that reload are the ones to read from (before the server exists)
