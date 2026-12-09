@@ -3,6 +3,7 @@
 # registries
 net/neoforged/neoforge/registries/DeferredRegister.create(Llegacyconnector/v1_20_1/net/minecraftforge/registries/IForgeRegistry;Ljava/lang/String;)Lnet/neoforged/neoforge/registries/DeferredRegister;	createDeferred
 net/neoforged/neoforge/registries/DeferredHolder.create(Lnet/minecraft/resources/ResourceLocation;Llegacyconnector/v1_20_1/net/minecraftforge/registries/IForgeRegistry;)Lnet/neoforged/neoforge/registries/DeferredHolder;	holderCreate
+net/neoforged/neoforge/registries/DeferredHolder.create(Lnet/minecraft/resources/ResourceLocation;Lnet/minecraft/resources/ResourceLocation;Ljava/lang/String;)Lnet/neoforged/neoforge/registries/DeferredHolder;	holderCreate
 net/neoforged/neoforge/registries/DeferredHolder.isPresent()Z	holderIsPresent
 net/neoforged/neoforge/registries/DeferredHolder.ifPresent(Ljava/util/function/Consumer;)V	holderIfPresent
 net/neoforged/neoforge/registries/DeferredHolder.getHolder()Ljava/util/Optional;	holderGetHolder

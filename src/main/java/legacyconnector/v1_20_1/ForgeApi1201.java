@@ -529,6 +529,11 @@ public final class ForgeApi1201 {
         return DeferredHolder.create((net.minecraft.resources.ResourceKey) registry.getRegistryKey(), name);
     }
 
+    /** {@code RegistryObject.create(name, registryName, modid)}: the modid only labels Forge's error messages. */
+    public static DeferredHolder<?, ?> holderCreate(ResourceLocation name, ResourceLocation registryName, String modid) {
+        return DeferredHolder.create(registryName, name);
+    }
+
     public static boolean holderIsPresent(DeferredHolder<?, ?> holder) {
         return holder.isBound();
     }
