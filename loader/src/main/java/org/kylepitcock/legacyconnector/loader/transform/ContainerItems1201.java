@@ -48,6 +48,7 @@ final class ContainerItems1201 {
         int changed = 0;
         for (ClassNode node : nodes) {
             if (node.name.startsWith("net/minecraft/") || node.name.startsWith("net/neoforged/neoforge/")) continue;
+            if (Mixin1201.isMixin(node)) continue; // a mixin merges into its target; the target itself gets the bridge
             if (!extendsBase(node.superName, superOf, hierarchy)) continue;
             boolean get = has(node, "getItems", GET_DESC);
             boolean set = has(node, "setItems", SET_DESC);
@@ -130,7 +131,8 @@ final class ContainerItems1201 {
         m.instructions.add(new VarInsnNode(Opcodes.ALOAD, 0));
         m.instructions.add(new org.objectweb.asm.tree.FieldInsnNode(Opcodes.GETFIELD, node.name, ITEMS_FIELD, ITEMS_DESC));
         m.instructions.add(new MethodInsnNode(Opcodes.INVOKESTATIC, HELPER, "stored", "(L" + CONTAINER + ";L" + NONNULL + ";)L" + NONNULL + ";", false));
-        m.instructions.add(new InsnNode(Opcodes.DUP));
+        // [this, list] -> [list, this, list] (the objectref must sit under the value for PUTFIELD)
+        m.instructions.add(new InsnNode(Opcodes.DUP_X1));
         m.instructions.add(new org.objectweb.asm.tree.FieldInsnNode(Opcodes.PUTFIELD, node.name, ITEMS_FIELD, ITEMS_DESC));
         m.instructions.add(new InsnNode(Opcodes.ARETURN));
         return m;
