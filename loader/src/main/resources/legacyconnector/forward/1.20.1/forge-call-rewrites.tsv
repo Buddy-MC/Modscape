@@ -1,0 +1,196 @@
+# Forge 1.20.1 methods NeoForge 1.21.1 lacks -> static helper in legacyconnector/v1_20_1/ForgeApi1201 (receiver first for instance calls)
+# key: owner.name+descriptor as it is after the class renames (facade classes are legacyconnector/v1_20_1/net/minecraftforge/...); value: helper name
+# registries
+net/neoforged/neoforge/registries/DeferredRegister.create(Llegacyconnector/v1_20_1/net/minecraftforge/registries/IForgeRegistry;Ljava/lang/String;)Lnet/neoforged/neoforge/registries/DeferredRegister;	createDeferred
+net/neoforged/neoforge/registries/DeferredHolder.create(Lnet/minecraft/resources/ResourceLocation;Llegacyconnector/v1_20_1/net/minecraftforge/registries/IForgeRegistry;)Lnet/neoforged/neoforge/registries/DeferredHolder;	holderCreate
+net/neoforged/neoforge/registries/DeferredHolder.isPresent()Z	holderIsPresent
+net/neoforged/neoforge/registries/DeferredHolder.ifPresent(Ljava/util/function/Consumer;)V	holderIfPresent
+net/neoforged/neoforge/registries/DeferredHolder.getHolder()Ljava/util/Optional;	holderGetHolder
+net/neoforged/neoforge/registries/DeferredHolder.map(Ljava/util/function/Function;)Ljava/util/Optional;	holderMap
+net/neoforged/neoforge/registries/DeferredHolder.flatMap(Ljava/util/function/Function;)Ljava/util/Optional;	holderFlatMap
+net/neoforged/neoforge/registries/DeferredHolder.filter(Ljava/util/function/Predicate;)Ljava/util/Optional;	holderFilter
+net/neoforged/neoforge/registries/DeferredHolder.orElse(Ljava/lang/Object;)Ljava/lang/Object;	holderOrElse
+net/neoforged/neoforge/registries/DeferredHolder.orElseGet(Ljava/util/function/Supplier;)Ljava/lang/Object;	holderOrElseGet
+net/neoforged/neoforge/registries/DeferredHolder.orElseThrow(Ljava/util/function/Supplier;)Ljava/lang/Object;	holderOrElseThrow
+net/neoforged/neoforge/registries/DeferredHolder.stream()Ljava/util/stream/Stream;	holderStream
+net/neoforged/neoforge/registries/RegisterEvent.getForgeRegistry()Llegacyconnector/v1_20_1/net/minecraftforge/registries/IForgeRegistry;	registerEventForgeRegistry
+# capabilities: any receiver (block entity, entity, stack, level, a mod's own provider); super.getCapability of a Minecraft parent becomes superGetCapability
+*.getCapability(Llegacyconnector/v1_20_1/net/minecraftforge/common/capabilities/Capability;Lnet/minecraft/core/Direction;)Llegacyconnector/v1_20_1/net/minecraftforge/common/util/LazyOptional;	getCapability
+*.getCapability(Llegacyconnector/v1_20_1/net/minecraftforge/common/capabilities/Capability;)Llegacyconnector/v1_20_1/net/minecraftforge/common/util/LazyOptional;	getCapability
+# event bus
+net/neoforged/bus/api/IEventBus.register(Ljava/lang/Object;)V	busRegister
+# Forge's MavenVersionStringHelper class is absent in 1.21.1; preserve the 1.20.1 artifact-version string conversion
+net/neoforged/neoforge/common/util/MavenVersionStringHelper.artifactVersionToString(Lorg/apache/maven/artifact/versioning/ArtifactVersion;)Ljava/lang/String;	artifactVersionToString
+# resource packs: Forge returned the concrete legacy PathPackResources; NeoForge returns a supplier
+net/neoforged/neoforge/resource/ResourcePackLoader.createPackForMod(Lnet/neoforged/neoforgespi/language/IModFileInfo;)Llegacyconnector/v1_20_1/net/minecraftforge/resource/PathPackResources;	createPackForMod
+# mod loading
+net/neoforged/fml/ModLoadingContext.registerConfig(Lnet/neoforged/fml/config/ModConfig$Type;Lnet/neoforged/fml/config/IConfigSpec;)V	registerConfig
+net/neoforged/fml/ModLoadingContext.registerConfig(Lnet/neoforged/fml/config/ModConfig$Type;Lnet/neoforged/fml/config/IConfigSpec;Ljava/lang/String;)V	registerConfig
+# entities
+net/minecraft/world/entity/EntityType$Builder.setCustomClientFactory(Ljava/util/function/BiFunction;)Lnet/minecraft/world/entity/EntityType$Builder;	builderCustomClientFactory
+# items: Item.initCapabilities(stack, nbt) (a super call has nothing to call: the helper answers "no capabilities")
+*.initCapabilities(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/nbt/CompoundTag;)Llegacyconnector/v1_20_1/net/minecraftforge/common/capabilities/ICapabilityProvider;	initCapabilities
+# generic event listeners (AttachCapabilitiesEvent<T>): filtered by the object type
+net/neoforged/bus/api/IEventBus.addGenericListener(Ljava/lang/Class;Ljava/util/function/Consumer;)V	busAddGenericListener
+net/neoforged/bus/api/IEventBus.addGenericListener(Ljava/lang/Class;Lnet/neoforged/bus/api/EventPriority;Ljava/util/function/Consumer;)V	busAddGenericListener
+net/neoforged/bus/api/IEventBus.addGenericListener(Ljava/lang/Class;Lnet/neoforged/bus/api/EventPriority;ZLjava/util/function/Consumer;)V	busAddGenericListener
+net/neoforged/bus/api/IEventBus.addGenericListener(Ljava/lang/Class;Lnet/neoforged/bus/api/EventPriority;ZLjava/lang/Class;Ljava/util/function/Consumer;)V	busAddGenericListener
+# cancellation: Forge's Event had setCanceled/isCanceled/isCancelable itself (key "@event.": any NeoForge event class as the owner)
+@event.setCanceled(Z)V	eventSetCanceled
+@event.isCanceled()Z	eventIsCanceled
+@event.isCancelable()Z	eventIsCancelable
+@event.setResult(Llegacyconnector/v1_20_1/net/minecraftforge/eventbus/api/Event$Result;)V	eventSetResult
+@event.getResult()Llegacyconnector/v1_20_1/net/minecraftforge/eventbus/api/Event$Result;	eventGetResult
+@event.hasResult()Z	eventHasResult
+# milestone 2: NBT/packet/capability signatures that moved to registry-aware or component-based forms
+net/neoforged/neoforge/items/ItemStackHandler.serializeNBT()Lnet/minecraft/nbt/CompoundTag;	itemHandlerSerialize
+net/neoforged/neoforge/items/ItemStackHandler.deserializeNBT(Lnet/minecraft/nbt/CompoundTag;)V	itemHandlerDeserialize
+net/neoforged/neoforge/fluids/capability/templates/FluidTank.readFromNBT(Lnet/minecraft/nbt/CompoundTag;)Lnet/neoforged/neoforge/fluids/capability/templates/FluidTank;	tankRead
+net/neoforged/neoforge/fluids/capability/templates/FluidTank.writeToNBT(Lnet/minecraft/nbt/CompoundTag;)Lnet/minecraft/nbt/CompoundTag;	tankWrite
+net/neoforged/neoforge/fluids/FluidStack.writeToNBT(Lnet/minecraft/nbt/CompoundTag;)Lnet/minecraft/nbt/CompoundTag;	fluidWriteToNBT
+net/neoforged/neoforge/fluids/FluidStack.loadFluidStackFromNBT(Lnet/minecraft/nbt/CompoundTag;)Lnet/neoforged/neoforge/fluids/FluidStack;	fluidLoad
+net/neoforged/neoforge/fluids/FluidStack.writeToPacket(Lnet/minecraft/network/FriendlyByteBuf;)V	fluidWriteToPacket
+net/neoforged/neoforge/fluids/FluidStack.readFromPacket(Lnet/minecraft/network/FriendlyByteBuf;)Lnet/neoforged/neoforge/fluids/FluidStack;	fluidReadFromPacket
+net/neoforged/neoforge/fluids/FluidStack.getTag()Lnet/minecraft/nbt/CompoundTag;	fluidGetTag
+net/neoforged/neoforge/fluids/FluidStack.hasTag()Z	fluidHasTag
+net/neoforged/neoforge/fluids/FluidStack.getOrCreateTag()Lnet/minecraft/nbt/CompoundTag;	fluidGetOrCreateTag
+net/neoforged/neoforge/fluids/FluidStack.setTag(Lnet/minecraft/nbt/CompoundTag;)V	fluidSetTag
+net/neoforged/neoforge/fluids/FluidStack.removeChildTag(Ljava/lang/String;)V	fluidRemoveChildTag
+net/neoforged/neoforge/fluids/FluidUtil.getFluidHandler(Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/Direction;)Llegacyconnector/v1_20_1/net/minecraftforge/common/util/LazyOptional;	fluidUtilBlock
+net/neoforged/neoforge/fluids/FluidUtil.getFluidHandler(Lnet/minecraft/world/item/ItemStack;)Llegacyconnector/v1_20_1/net/minecraftforge/common/util/LazyOptional;	fluidUtilItem
+net/neoforged/neoforge/items/ItemHandlerHelper.canItemStacksStack(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemStack;)Z	canItemStacksStack
+net/neoforged/neoforge/items/ItemHandlerHelper.copyStackWithSize(Lnet/minecraft/world/item/ItemStack;I)Lnet/minecraft/world/item/ItemStack;	copyStackWithSize
+net/neoforged/neoforge/items/wrapper/SidedInvWrapper.create(Lnet/minecraft/world/WorldlyContainer;[Lnet/minecraft/core/Direction;)[Llegacyconnector/v1_20_1/net/minecraftforge/common/util/LazyOptional;	sidedInvWrappers
+net/minecraft/world/item/crafting/ShapedRecipe.itemStackFromJson(Lcom/google/gson/JsonObject;)Lnet/minecraft/world/item/ItemStack;	itemStackFromJson
+net/minecraft/world/inventory/RecipeBookType.create(Ljava/lang/String;)Lnet/minecraft/world/inventory/RecipeBookType;	recipeBookTypeCreate
+net/minecraft/client/RecipeBookCategories.create(Ljava/lang/String;[Lnet/minecraft/world/item/ItemStack;)Lnet/minecraft/client/RecipeBookCategories;	recipeBookCategoriesCreate
+net/neoforged/neoforge/common/ModConfigSpec.setConfig(Lcom/electronwill/nightconfig/core/CommentedConfig;)V	specSetConfig
+net/neoforged/neoforge/registries/RegisterEvent$RegisterHelper.register(Ljava/lang/String;Ljava/lang/Object;)V	registerHelper
+net/neoforged/neoforge/registries/RegisterEvent.register(Lnet/minecraft/resources/ResourceKey;Lnet/minecraft/resources/ResourceLocation;Ljava/util/function/Supplier;)V	registerEventValue
+net/neoforged/neoforge/registries/DeferredRegister.register(Ljava/lang/String;Ljava/util/function/Supplier;)Lnet/neoforged/neoforge/registries/DeferredHolder;	drRegister
+# Forge RegistryBuilder facade -> NeoForge registries
+net/neoforged/neoforge/registries/DeferredRegister.makeRegistry(Ljava/util/function/Supplier;)Ljava/util/function/Supplier;	makeRegistry
+net/neoforged/neoforge/registries/NewRegistryEvent.create(Llegacyconnector/v1_20_1/net/minecraftforge/registries/RegistryBuilder;)Ljava/util/function/Supplier;	newRegistryCreate
+net/minecraft/network/FriendlyByteBuf.readRegistryIdUnsafe(Llegacyconnector/v1_20_1/net/minecraftforge/registries/IForgeRegistry;)Ljava/lang/Object;	readRegistryIdUnsafe
+net/minecraft/network/FriendlyByteBuf.writeRegistryIdUnsafe(Llegacyconnector/v1_20_1/net/minecraftforge/registries/IForgeRegistry;Ljava/lang/Object;)V	writeRegistryIdUnsafe
+net/minecraft/network/FriendlyByteBuf.readRegistryId(Llegacyconnector/v1_20_1/net/minecraftforge/registries/IForgeRegistry;)Ljava/lang/Object;	readRegistryId
+net/minecraft/network/FriendlyByteBuf.writeRegistryId(Llegacyconnector/v1_20_1/net/minecraftforge/registries/IForgeRegistry;Ljava/lang/Object;)V	writeRegistryId
+net/neoforged/neoforge/common/DeferredSpawnEggItem.fromEntityType(Lnet/minecraft/world/entity/EntityType;)Lnet/minecraft/world/item/SpawnEggItem;	spawnEggFromType
+net/neoforged/neoforge/event/AnvilUpdateEvent.setCost(I)V	anvilSetCost
+net/neoforged/neoforge/event/AnvilUpdateEvent.getCost()I	anvilGetCost
+net/neoforged/neoforge/event/entity/player/PlayerInteractEvent$RightClickBlock.getUseBlock()Llegacyconnector/v1_20_1/net/minecraftforge/eventbus/api/Event$Result;	rightClickGetUseBlock
+net/neoforged/neoforge/event/entity/player/PlayerInteractEvent$RightClickBlock.getUseItem()Llegacyconnector/v1_20_1/net/minecraftforge/eventbus/api/Event$Result;	rightClickGetUseItem
+net/neoforged/neoforge/event/entity/player/PlayerInteractEvent$RightClickBlock.setUseBlock(Llegacyconnector/v1_20_1/net/minecraftforge/eventbus/api/Event$Result;)V	rightClickSetUseBlock
+net/neoforged/neoforge/event/entity/player/PlayerInteractEvent$RightClickBlock.setUseItem(Llegacyconnector/v1_20_1/net/minecraftforge/eventbus/api/Event$Result;)V	rightClickSetUseItem
+# tail adapters (ForgeApiTail1201): events whose getters changed shape
+net/neoforged/neoforge/event/entity/living/LivingDropsEvent.getLootingLevel()I	Tail.lootingLevel
+net/neoforged/neoforge/event/entity/player/CriticalHitEvent.setDamageModifier(F)V	Tail.criticalSetDamageModifier
+net/neoforged/neoforge/event/entity/player/CriticalHitEvent.getDamageModifier()F	Tail.criticalGetDamageModifier
+net/neoforged/neoforge/event/entity/living/LivingChangeTargetEvent.setNewTarget(Lnet/minecraft/world/entity/LivingEntity;)V	Tail.changeTargetSet
+net/neoforged/neoforge/event/entity/living/LivingChangeTargetEvent.getNewTarget()Lnet/minecraft/world/entity/LivingEntity;	Tail.changeTargetGet
+net/neoforged/neoforge/event/entity/living/MobEffectEvent$Remove.getEffect()Lnet/minecraft/world/effect/MobEffect;	Tail.removeEffect
+net/neoforged/neoforge/event/entity/player/BonemealEvent.getBlock()Lnet/minecraft/world/level/block/state/BlockState;	Tail.bonemealBlock
+net/neoforged/neoforge/event/entity/EntityEvent$Size.setNewEyeHeight(F)V	Tail.sizeSetNewEyeHeight
+net/neoforged/neoforge/event/entity/EntityEvent$Size.getNewEyeHeight()F	Tail.sizeGetNewEyeHeight
+net/neoforged/neoforge/client/event/RenderGuiEvent$Post.getPartialTick()F	TailClient.guiPartialTick
+net/neoforged/neoforge/client/event/RenderGuiEvent$Pre.getPartialTick()F	TailClient.guiPartialTick
+net/neoforged/neoforge/client/event/RenderGuiEvent$Post.getWindow()Lcom/mojang/blaze3d/platform/Window;	TailClient.guiWindow
+net/neoforged/neoforge/client/event/RenderGuiEvent$Pre.getWindow()Lcom/mojang/blaze3d/platform/Window;	TailClient.guiWindow
+net/neoforged/neoforge/client/event/RenderHighlightEvent$Block.getPartialTick()F	TailClient.highlightPartialTick
+net/neoforged/neoforge/client/event/ScreenEvent$MouseScrolled$Pre.getScrollDelta()D	TailClient.scrollDelta
+net/neoforged/neoforge/client/event/ScreenEvent$MouseScrolled$Post.getScrollDelta()D	TailClient.scrollDelta
+net/neoforged/neoforge/client/event/CustomizeGuiOverlayEvent$DebugText.getLeft()Ljava/util/ArrayList;	TailClient.debugLeft
+net/neoforged/neoforge/client/event/CustomizeGuiOverlayEvent$DebugText.getRight()Ljava/util/ArrayList;	TailClient.debugRight
+# client events 1.20.1 -> 1.21.1 (float partial ticks became DeltaTracker, String names became ResourceLocation, scroll got two axes); audited in docs/wiki/Legacy-1.20.1-Client-Events.md
+net/neoforged/neoforge/client/event/CustomizeGuiOverlayEvent.getPartialTick()F	TailClient.customizePartialTick
+net/neoforged/neoforge/client/event/CustomizeGuiOverlayEvent$BossEventProgress.getPartialTick()F	TailClient.customizePartialTick
+net/neoforged/neoforge/client/event/CustomizeGuiOverlayEvent$Chat.getPartialTick()F	TailClient.customizePartialTick
+net/neoforged/neoforge/client/event/CustomizeGuiOverlayEvent$DebugText.getPartialTick()F	TailClient.customizePartialTick
+net/neoforged/neoforge/client/event/RenderGuiEvent.getPartialTick()F	TailClient.guiPartialTick
+net/neoforged/neoforge/client/event/RenderGuiEvent.getWindow()Lcom/mojang/blaze3d/platform/Window;	TailClient.guiWindow
+net/neoforged/neoforge/client/event/RenderHighlightEvent.getPartialTick()F	TailClient.highlightPartialTick
+net/neoforged/neoforge/client/event/RenderHighlightEvent$Entity.getPartialTick()F	TailClient.highlightPartialTick
+net/neoforged/neoforge/client/event/RenderLevelStageEvent.getPartialTick()F	TailClient.levelStagePartialTick
+net/neoforged/neoforge/client/event/ScreenEvent$MouseScrolled.getScrollDelta()D	TailClient.scrollDelta
+net/neoforged/neoforge/client/event/InputEvent$MouseScrollingEvent.getScrollDelta()D	TailClient.inputScrollDelta
+net/neoforged/neoforge/client/event/ScreenEvent$MouseButtonPressed$Post.wasHandled()Z	TailClient.pressedHandled
+net/neoforged/neoforge/client/event/ScreenEvent$MouseButtonReleased$Post.wasHandled()Z	TailClient.releasedHandled
+net/neoforged/neoforge/client/event/EntityRenderersEvent$AddLayers.getEntityRenderer(Lnet/minecraft/world/entity/EntityType;)Lnet/minecraft/client/renderer/entity/EntityRenderer;	TailClient.addLayersEntityRenderer
+net/neoforged/neoforge/client/event/EntityRenderersEvent$AddLayers.getRenderer(Lnet/minecraft/world/entity/EntityType;)Lnet/minecraft/client/renderer/entity/LivingEntityRenderer;	TailClient.addLayersLivingRenderer
+net/neoforged/neoforge/client/event/EntityRenderersEvent$AddLayers.getPlayerSkin(Ljava/lang/String;)Lnet/minecraft/client/renderer/entity/EntityRenderer;	TailClient.addLayersPlayerSkin
+net/neoforged/neoforge/client/event/EntityRenderersEvent$AddLayers.getSkin(Ljava/lang/String;)Lnet/minecraft/client/renderer/entity/LivingEntityRenderer;	TailClient.addLayersLivingSkin
+net/neoforged/neoforge/client/event/ModelEvent$RegisterAdditional.register(Lnet/minecraft/resources/ResourceLocation;)V	TailClient.registerAdditionalModel
+net/neoforged/neoforge/client/event/ModelEvent$RegisterGeometryLoaders.register(Ljava/lang/String;Lnet/neoforged/neoforge/client/model/geometry/IGeometryLoader;)V	TailClient.registerGeometryLoader
+net/neoforged/neoforge/client/event/RegisterNamedRenderTypesEvent.register(Ljava/lang/String;Lnet/minecraft/client/renderer/RenderType;Lnet/minecraft/client/renderer/RenderType;)V	TailClient.registerNamedRenderType
+net/neoforged/neoforge/client/event/RegisterNamedRenderTypesEvent.register(Ljava/lang/String;Lnet/minecraft/client/renderer/RenderType;Lnet/minecraft/client/renderer/RenderType;Lnet/minecraft/client/renderer/RenderType;)V	TailClient.registerNamedRenderType
+net/neoforged/neoforge/energy/EnergyStorage.serializeNBT()Lnet/minecraft/nbt/Tag;	Tail.energySerialize
+net/neoforged/neoforge/energy/EnergyStorage.deserializeNBT(Lnet/minecraft/nbt/Tag;)V	Tail.energyDeserialize
+net/neoforged/neoforge/items/ItemHandlerHelper.canItemStacksStackRelaxed(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemStack;)Z	Tail.canItemStacksStackRelaxed
+net/neoforged/neoforge/fluids/FluidStack.getRawFluid()Lnet/minecraft/world/level/material/Fluid;	Tail.fluidGetRawFluid
+net/neoforged/neoforge/event/entity/player/PlayerInteractEvent$LeftClickBlock.getUseBlock()Llegacyconnector/v1_20_1/net/minecraftforge/eventbus/api/Event$Result;	Tail.leftClickGetUseBlock
+net/neoforged/neoforge/event/entity/player/PlayerInteractEvent$LeftClickBlock.getUseItem()Llegacyconnector/v1_20_1/net/minecraftforge/eventbus/api/Event$Result;	Tail.leftClickGetUseItem
+net/neoforged/neoforge/event/entity/player/PlayerInteractEvent$LeftClickBlock.setUseBlock(Llegacyconnector/v1_20_1/net/minecraftforge/eventbus/api/Event$Result;)V	Tail.leftClickSetUseBlock
+net/neoforged/neoforge/event/entity/player/PlayerInteractEvent$LeftClickBlock.setUseItem(Llegacyconnector/v1_20_1/net/minecraftforge/eventbus/api/Event$Result;)V	Tail.leftClickSetUseItem
+net/neoforged/neoforge/event/entity/player/PlayerInteractEvent.setCancellationResult(Lnet/minecraft/world/InteractionResult;)V	Tail.interactSetCancellationResult
+net/neoforged/neoforge/event/entity/player/PlayerInteractEvent$LeftClickBlock.setCancellationResult(Lnet/minecraft/world/InteractionResult;)V	Tail.interactSetCancellationResult
+net/neoforged/neoforge/event/entity/player/PlayerInteractEvent$RightClickEmpty.setCancellationResult(Lnet/minecraft/world/InteractionResult;)V	Tail.interactSetCancellationResult
+net/neoforged/neoforge/event/entity/EntityAttributeModificationEvent.add(Lnet/minecraft/world/entity/EntityType;Lnet/minecraft/world/entity/ai/attributes/Attribute;)V	Tail.attributeAdd
+net/neoforged/neoforge/event/entity/EntityAttributeModificationEvent.add(Lnet/minecraft/world/entity/EntityType;Lnet/minecraft/world/entity/ai/attributes/Attribute;D)V	Tail.attributeAddValue
+net/neoforged/neoforge/event/entity/EntityAttributeModificationEvent.has(Lnet/minecraft/world/entity/EntityType;Lnet/minecraft/world/entity/ai/attributes/Attribute;)Z	Tail.attributeHas
+# tail adapters (ForgeApiTail1201): events whose getters changed shape
+net/neoforged/fml/common/EventBusSubscriber$Bus.bus()Ljava/util/function/Supplier;	Tail.busBus
+net/neoforged/neoforge/event/level/BlockEvent$BreakEvent.getExpToDrop()I	Tail.breakGetExpToDrop
+net/neoforged/neoforge/event/level/BlockEvent$BreakEvent.setExpToDrop(I)V	Tail.breakSetExpToDrop
+net/neoforged/neoforge/common/CommonHooks.getLootingLevel(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/damagesource/DamageSource;)I	Tail.commonHooksLootingLevel
+net/neoforged/neoforge/registries/RegisterEvent.getVanillaRegistry()Lnet/minecraft/core/Registry;	Tail.registerEventVanillaRegistry
+net/neoforged/neoforge/registries/DeferredHolder.create(Lnet/minecraft/resources/ResourceLocation;Lnet/minecraft/resources/ResourceKey;Ljava/lang/String;)Lnet/neoforged/neoforge/registries/DeferredHolder;	Tail.holderCreateWithNamespace
+net/neoforged/neoforge/registries/NewRegistryEvent.create(Llegacyconnector/v1_20_1/net/minecraftforge/registries/RegistryBuilder;Ljava/util/function/Consumer;)Ljava/util/function/Supplier;	Tail.newRegistryCreateCallback
+net/neoforged/neoforge/event/EventHooks.onFinalizeSpawn(Lnet/minecraft/world/entity/Mob;Lnet/minecraft/world/level/ServerLevelAccessor;Lnet/minecraft/world/DifficultyInstance;Lnet/minecraft/world/entity/MobSpawnType;Lnet/minecraft/world/entity/SpawnGroupData;Lnet/minecraft/nbt/CompoundTag;)Lnet/minecraft/world/entity/SpawnGroupData;	Tail.onFinalizeSpawn
+net/neoforged/neoforge/event/EventHooks.onApplyBonemeal(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/item/ItemStack;)I	Tail.onApplyBonemeal
+net/neoforged/neoforge/event/EventHooks.onBucketUse(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/level/Level;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/phys/HitResult;)Lnet/minecraft/world/InteractionResultHolder;	Tail.onBucketUse
+net/neoforged/neoforge/common/brewing/BrewingRecipeRegistry.addRecipe(Lnet/minecraft/world/item/crafting/Ingredient;Lnet/minecraft/world/item/crafting/Ingredient;Lnet/minecraft/world/item/ItemStack;)Z	Tail.brewAddRecipe
+net/neoforged/neoforge/common/brewing/BrewingRecipeRegistry.getRecipes()Ljava/util/List;	Tail.brewGetRecipes
+net/neoforged/neoforge/registries/DeferredHolder.createOptional(Lnet/minecraft/resources/ResourceLocation;Lnet/minecraft/resources/ResourceKey;Ljava/lang/String;)Lnet/neoforged/neoforge/registries/DeferredHolder;	Tail.holderCreateWithNamespace
+net/neoforged/bus/api/IEventBus.addListener(Ljava/util/function/Consumer;)V	addListenerSafe
+net/neoforged/bus/api/IEventBus.addListener(Lnet/neoforged/bus/api/EventPriority;Ljava/util/function/Consumer;)V	addListenerSafe
+net/neoforged/bus/api/IEventBus.addListener(Lnet/neoforged/bus/api/EventPriority;ZLjava/util/function/Consumer;)V	addListenerSafe
+net/neoforged/bus/api/IEventBus.addListener(Lnet/neoforged/bus/api/EventPriority;ZLjava/lang/Class;Ljava/util/function/Consumer;)V	addListenerSafe
+java/lang/reflect/Field.get(Ljava/lang/Object;)Ljava/lang/Object;	fieldGet
+java/lang/reflect/Field.set(Ljava/lang/Object;Ljava/lang/Object;)V	fieldSet
+# reflection-only mods: a Minecraft constructor 1.21.1 made private; proxies of library interfaces (undeclared failures, attribute map keys)
+java/lang/Class.getConstructor([Ljava/lang/Class;)Ljava/lang/reflect/Constructor;	classGetConstructor
+java/lang/reflect/Proxy.newProxyInstance(Ljava/lang/ClassLoader;[Ljava/lang/Class;Ljava/lang/reflect/InvocationHandler;)Ljava/lang/Object;	proxyNewProxyInstance
+net/neoforged/fml/config/IConfigSpec.self()Lnet/neoforged/fml/config/IConfigSpec;	configSelf
+# 2026-11-13 ATM 9 gap round: Forge's ForgeEventFactory item pickup, sleeping and sapling growth hooks
+net/neoforged/neoforge/event/EventHooks.onItemPickup(Lnet/minecraft/world/entity/item/ItemEntity;Lnet/minecraft/world/entity/player/Player;)I	Tail.onItemPickup
+net/neoforged/neoforge/event/EventHooks.firePlayerItemPickupEvent(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/entity/item/ItemEntity;Lnet/minecraft/world/item/ItemStack;)V	Tail.firePlayerItemPickupEvent
+net/neoforged/neoforge/event/EventHooks.fireSleepingTimeCheck(Lnet/minecraft/world/entity/player/Player;Ljava/util/Optional;)Z	Tail.fireSleepingTimeCheck
+net/neoforged/neoforge/event/EventHooks.onPlayerSleepInBed(Lnet/minecraft/world/entity/player/Player;Ljava/util/Optional;)Lnet/minecraft/world/entity/player/Player$BedSleepingProblem;	Tail.onPlayerSleepInBed
+net/neoforged/neoforge/event/EventHooks.fireBlockGrowFeature(Lnet/minecraft/world/level/LevelAccessor;Lnet/minecraft/util/RandomSource;Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/Holder;)Llegacyconnector/v1_20_1/net/minecraftforge/event/level/SaplingGrowTreeEvent;	Tail.fireBlockGrowFeature
+net/minecraft/stats/Stats.makeCustomStat(Ljava/lang/String;Lnet/minecraft/stats/StatFormatter;)Lnet/minecraft/resources/ResourceLocation;	Tail.makeCustomStat
+net/minecraft/world/level/storage/loot/BuiltInLootTables.all()Ljava/util/Set;	Tail.builtInLootTableIds
+net/minecraft/world/item/crafting/Ingredient$Value.serialize()Lcom/google/gson/JsonObject;	Tail.ingredientValueSerialize
+net/neoforged/fml/ModList.isLoaded(Ljava/lang/String;)Z	Tail.modListIsLoaded
+net/neoforged/fml/ModList.getModFileById(Ljava/lang/String;)Lnet/neoforged/neoforgespi/language/IModFileInfo;	Tail.modListFileById
+net/neoforged/fml/ModList.getModContainerByObject(Ljava/lang/Object;)Ljava/util/Optional;	Tail.modContainerByObject
+net/neoforged/fml/loading/FMLLoader.getLaunchHandler()Lnet/neoforged/fml/loading/targets/CommonLaunchHandler;	launchHandler
+net/neoforged/neoforge/registries/DeferredRegister.createOptional(Lnet/minecraft/resources/ResourceKey;Ljava/lang/String;)Lnet/neoforged/neoforge/registries/DeferredRegister;	createDeferredOptional
+net/neoforged/neoforge/registries/DeferredHolder.lazyMap(Ljava/util/function/Function;)Ljava/util/function/Supplier;	holderLazyMap
+net/neoforged/fml/loading/LoadingModList.getErrors()Ljava/util/List;	loadingErrors
+net/neoforged/neoforge/registries/DeferredHolder.filter(Ljava/util/function/Predicate;)Lnet/neoforged/neoforge/registries/DeferredHolder;	holderFilterSelf
+*.readRegistryId()Ljava/lang/Object;	readRegistryIdAny
+*.readRegistryIdSafe(Ljava/lang/Class;)Ljava/lang/Object;	readRegistryIdSafeAny
+net/neoforged/fml/ModContainer.getMod()Ljava/lang/Object;	modContainerGetMod
+net/neoforged/neoforge/client/event/RegisterRecipeBookCategoriesEvent.registerRecipeCategoryFinder(Lnet/minecraft/world/item/crafting/RecipeType;Ljava/util/function/Function;)V	recipeCategoryFinder
+# RenderGuiOverlayEvent members on the native RenderGuiLayerEvent (curated alias)
+net/neoforged/neoforge/client/event/RenderGuiLayerEvent.getOverlay()Llegacyconnector/v1_20_1/net/minecraftforge/client/gui/overlay/NamedGuiOverlay;	TailClient.layerOverlay
+net/neoforged/neoforge/client/event/RenderGuiLayerEvent.getPartialTick()F	TailClient.layerPartialTick
+net/neoforged/neoforge/client/event/RenderGuiLayerEvent.getWindow()Lcom/mojang/blaze3d/platform/Window;	TailClient.layerWindow
+net/neoforged/neoforge/client/event/RenderGuiLayerEvent$Pre.getOverlay()Llegacyconnector/v1_20_1/net/minecraftforge/client/gui/overlay/NamedGuiOverlay;	TailClient.layerOverlay
+net/neoforged/neoforge/client/event/RenderGuiLayerEvent$Pre.getPartialTick()F	TailClient.layerPartialTick
+net/neoforged/neoforge/client/event/RenderGuiLayerEvent$Pre.getWindow()Lcom/mojang/blaze3d/platform/Window;	TailClient.layerWindow
+net/neoforged/neoforge/client/event/RenderGuiLayerEvent$Post.getOverlay()Llegacyconnector/v1_20_1/net/minecraftforge/client/gui/overlay/NamedGuiOverlay;	TailClient.layerOverlay
+net/neoforged/neoforge/client/event/RenderGuiLayerEvent$Post.getPartialTick()F	TailClient.layerPartialTick
+net/neoforged/neoforge/client/event/RenderGuiLayerEvent$Post.getWindow()Lcom/mojang/blaze3d/platform/Window;	TailClient.layerWindow
+net/neoforged/neoforge/event/EventHooks.onFinalizeSpawnSpawner(Lnet/minecraft/world/entity/Mob;Lnet/minecraft/world/level/ServerLevelAccessor;Lnet/minecraft/world/DifficultyInstance;Lnet/minecraft/world/entity/SpawnGroupData;Lnet/minecraft/nbt/CompoundTag;Lnet/minecraft/world/level/BaseSpawner;)Lnet/neoforged/neoforge/event/entity/living/FinalizeSpawnEvent;	Tail.onFinalizeSpawnSpawner
+net/neoforged/neoforge/event/EventHooks.doPlayerHarvestCheck(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/level/block/state/BlockState;Z)Z	Tail.doPlayerHarvestCheck

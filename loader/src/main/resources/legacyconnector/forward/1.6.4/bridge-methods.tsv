@@ -1,0 +1,66 @@
+# Bridge methods of 1.6.4 jars (see BridgeMethods): methods a mod overrides with a 1.6.4 signature that the 1.7.10 shim never calls.
+# owner TAB oldName TAB oldDescriptor TAB newName TAB newDescriptor   (all in legacy form: 1.6.4 types left, 1.7.10 types right; relocated by the loader)
+# A mod class below `owner` that declares oldName+oldDescriptor gets a 1.7.10-shaped method that calls it, converting ids and objects: an int where the new
+# descriptor has a Block or Item (and back for the result) goes through the id facade, other differing reference types are cast; trailing parameters the
+# old method lacks are dropped. Calls of oldName+oldDescriptor on shim types (also `super.` calls) are rewritten to the new method.
+net/minecraft/block/Block	breakBlock	(Lnet/minecraft/world/World;IIIII)V	breakBlock	(Lnet/minecraft/world/World;IIILnet/minecraft/block/Block;I)V
+net/minecraft/block/Block	onNeighborBlockChange	(Lnet/minecraft/world/World;IIII)V	onNeighborBlockChange	(Lnet/minecraft/world/World;IIILnet/minecraft/block/Block;)V
+net/minecraft/block/Block	getSubBlocks	(ILnet/minecraft/creativetab/CreativeTabs;Ljava/util/List;)V	getSubBlocks	(Lnet/minecraft/item/Item;Lnet/minecraft/creativetab/CreativeTabs;Ljava/util/List;)V
+net/minecraft/block/Block	idDropped	(ILjava/util/Random;I)I	getItemDropped	(ILjava/util/Random;I)Lnet/minecraft/item/Item;
+net/minecraft/block/Block	getBlockDropped	(Lnet/minecraft/world/World;IIIII)Ljava/util/ArrayList;	getDrops	(Lnet/minecraft/world/World;IIIII)Ljava/util/ArrayList;
+net/minecraft/block/BlockContainer	createNewTileEntity	(Lnet/minecraft/world/World;)Lnet/minecraft/tileentity/TileEntity;	createNewTileEntity	(Lnet/minecraft/world/World;I)Lnet/minecraft/tileentity/TileEntity;
+net/minecraft/item/Item	getSubItems	(ILnet/minecraft/creativetab/CreativeTabs;Ljava/util/List;)V	getSubItems	(Lnet/minecraft/item/Item;Lnet/minecraft/creativetab/CreativeTabs;Ljava/util/List;)V
+net/minecraft/item/Item	onBlockDestroyed	(Lnet/minecraft/item/ItemStack;Lnet/minecraft/world/World;IIIILnet/minecraft/entity/EntityLivingBase;)Z	onBlockDestroyed	(Lnet/minecraft/item/ItemStack;Lnet/minecraft/world/World;Lnet/minecraft/block/Block;IIILnet/minecraft/entity/EntityLivingBase;)Z
+net/minecraft/item/Item	getItemDisplayName	(Lnet/minecraft/item/ItemStack;)Ljava/lang/String;	getItemStackDisplayName	(Lnet/minecraft/item/ItemStack;)Ljava/lang/String;
+net/minecraft/entity/EntityLiving	getDropItemId	()I	getDropItem	()Lnet/minecraft/item/Item;
+net/minecraftforge/common/IPlantable	getPlantID	(Lnet/minecraft/world/World;III)I	getPlant	(Lnet/minecraft/world/IBlockAccess;III)Lnet/minecraft/block/Block;
+net/minecraftforge/common/IPlantable	getPlantMetadata	(Lnet/minecraft/world/World;III)I	getPlantMetadata	(Lnet/minecraft/world/IBlockAccess;III)I
+net/minecraftforge/common/IPlantable	getPlantType	(Lnet/minecraft/world/World;III)Lnet/minecraftforge/common/EnumPlantType;	getPlantType	(Lnet/minecraft/world/IBlockAccess;III)Lnet/minecraftforge/common/EnumPlantType;
+net/minecraft/block/Block	isLeaves	(Lnet/minecraft/world/World;III)Z	isLeaves	(Lnet/minecraft/world/IBlockAccess;III)Z
+net/minecraft/block/Block	isWood	(Lnet/minecraft/world/World;III)Z	isWood	(Lnet/minecraft/world/IBlockAccess;III)Z
+net/minecraft/block/Block	isAirBlock	(Lnet/minecraft/world/World;III)Z	isAir	(Lnet/minecraft/world/IBlockAccess;III)Z
+net/minecraft/block/Block	isBlockReplaceable	(Lnet/minecraft/world/World;III)Z	isReplaceable	(Lnet/minecraft/world/IBlockAccess;III)Z
+net/minecraft/block/Block	canBeReplacedByLeaves	(Lnet/minecraft/world/World;III)Z	canBeReplacedByLeaves	(Lnet/minecraft/world/IBlockAccess;III)Z
+net/minecraft/block/Block	canSustainLeaves	(Lnet/minecraft/world/World;III)Z	canSustainLeaves	(Lnet/minecraft/world/IBlockAccess;III)Z
+net/minecraft/block/Block	getLightOpacity	(Lnet/minecraft/world/World;III)I	getLightOpacity	(Lnet/minecraft/world/IBlockAccess;III)I
+net/minecraft/block/Block	canSustainPlant	(Lnet/minecraft/world/World;IIILnet/minecraftforge/common/util/ForgeDirection;Lnet/minecraftforge/common/IPlantable;)Z	canSustainPlant	(Lnet/minecraft/world/IBlockAccess;IIILnet/minecraftforge/common/util/ForgeDirection;Lnet/minecraftforge/common/IPlantable;)Z
+net/minecraft/block/Block	removeBlockByPlayer	(Lnet/minecraft/world/World;Lnet/minecraft/entity/player/EntityPlayer;III)Z	removedByPlayer	(Lnet/minecraft/world/World;Lnet/minecraft/entity/player/EntityPlayer;III)Z
+net/minecraft/block/Block	isGenMineableReplaceable	(Lnet/minecraft/world/World;IIII)Z	isReplaceableOreGen	(Lnet/minecraft/world/World;IIILnet/minecraft/block/Block;)Z
+net/minecraft/block/Block	canEntityDestroy	(Lnet/minecraft/world/World;IIILnet/minecraft/entity/Entity;)Z	canEntityDestroy	(Lnet/minecraft/world/IBlockAccess;IIILnet/minecraft/entity/Entity;)Z
+net/minecraftforge/common/IShearable	isShearable	(Lnet/minecraft/item/ItemStack;Lnet/minecraft/world/World;III)Z	isShearable	(Lnet/minecraft/item/ItemStack;Lnet/minecraft/world/IBlockAccess;III)Z
+net/minecraftforge/common/IShearable	onSheared	(Lnet/minecraft/item/ItemStack;Lnet/minecraft/world/World;IIII)Ljava/util/ArrayList;	onSheared	(Lnet/minecraft/item/ItemStack;Lnet/minecraft/world/IBlockAccess;IIII)Ljava/util/ArrayList;
+net/minecraft/world/gen/structure/StructureComponent	placeBlockAtCurrentPosition	(Lnet/minecraft/world/World;IIIIILnet/minecraft/world/gen/structure/StructureBoundingBox;)V	placeBlockAtCurrentPosition	(Lnet/minecraft/world/World;Lnet/minecraft/block/Block;IIIILnet/minecraft/world/gen/structure/StructureBoundingBox;)V
+net/minecraft/world/gen/structure/StructureComponent	fillWithBlocks	(Lnet/minecraft/world/World;Lnet/minecraft/world/gen/structure/StructureBoundingBox;IIIIIIIIZ)V	fillWithBlocks	(Lnet/minecraft/world/World;Lnet/minecraft/world/gen/structure/StructureBoundingBox;IIIIIILnet/minecraft/block/Block;Lnet/minecraft/block/Block;Z)V
+net/minecraft/world/gen/structure/StructureComponent	fillWithMetadataBlocks	(Lnet/minecraft/world/World;Lnet/minecraft/world/gen/structure/StructureBoundingBox;IIIIIIIIIIZ)V	fillWithMetadataBlocks	(Lnet/minecraft/world/World;Lnet/minecraft/world/gen/structure/StructureBoundingBox;IIIIIILnet/minecraft/block/Block;ILnet/minecraft/block/Block;IZ)V
+net/minecraft/world/gen/structure/StructureComponent	fillCurrentPositionBlocksDownwards	(Lnet/minecraft/world/World;IIIIILnet/minecraft/world/gen/structure/StructureBoundingBox;)V	func_151554_b	(Lnet/minecraft/world/World;Lnet/minecraft/block/Block;IIIILnet/minecraft/world/gen/structure/StructureBoundingBox;)V
+net/minecraft/world/gen/structure/StructureComponent	getBlockIdAtCurrentPosition	(Lnet/minecraft/world/World;IIILnet/minecraft/world/gen/structure/StructureBoundingBox;)I	getBlockAtCurrentPosition	(Lnet/minecraft/world/World;IIILnet/minecraft/world/gen/structure/StructureBoundingBox;)Lnet/minecraft/block/Block;
+net/minecraft/world/gen/structure/StructureComponent	getMetadataWithOffset	(II)I	getMetadataWithOffset	(Lnet/minecraft/block/Block;I)I
+net/minecraft/world/gen/structure/StructureComponent	func_143012_a	(Lnet/minecraft/nbt/NBTTagCompound;)V	writeStructureToNBT	(Lnet/minecraft/nbt/NBTTagCompound;)V
+net/minecraft/world/gen/structure/StructureComponent	func_143011_b	(Lnet/minecraft/nbt/NBTTagCompound;)V	readStructureFromNBT	(Lnet/minecraft/nbt/NBTTagCompound;)V
+cpw/mods/fml/client/registry/ISimpleBlockRenderingHandler	shouldRender3DInInventory	()Z	shouldRender3DInInventory	(I)Z
+cofh/api/energy/IEnergyConnection	canInterface	(Lnet/minecraftforge/common/util/ForgeDirection;)Z	canConnectEnergy	(Lnet/minecraftforge/common/util/ForgeDirection;)Z
+net/minecraft/block/Block	isBlockNormalCube	(Lnet/minecraft/world/World;III)Z	isNormalCube	(Lnet/minecraft/world/IBlockAccess;III)Z
+net/minecraft/block/Block	isBlockBurning	(Lnet/minecraft/world/World;III)Z	isBurning	(Lnet/minecraft/world/IBlockAccess;III)Z
+net/minecraft/item/Item	onUsingItemTick	(Lnet/minecraft/item/ItemStack;Lnet/minecraft/entity/player/EntityPlayer;I)V	onUsingTick	(Lnet/minecraft/item/ItemStack;Lnet/minecraft/entity/player/EntityPlayer;I)V
+net/minecraft/entity/Entity	shouldExplodeBlock	(Lnet/minecraft/world/Explosion;Lnet/minecraft/world/World;IIIIF)Z	func_145774_a	(Lnet/minecraft/world/Explosion;Lnet/minecraft/world/World;IIILnet/minecraft/block/Block;F)Z
+net/minecraft/world/gen/structure/StructureComponent	randomlyPlaceBlock	(Lnet/minecraft/world/World;Lnet/minecraft/world/gen/structure/StructureBoundingBox;Ljava/util/Random;FIIIII)V	func_151552_a	(Lnet/minecraft/world/World;Lnet/minecraft/world/gen/structure/StructureBoundingBox;Ljava/util/Random;FIIILnet/minecraft/block/Block;I)V
+net/minecraft/world/gen/structure/StructureComponent	randomlyFillWithBlocks	(Lnet/minecraft/world/World;Lnet/minecraft/world/gen/structure/StructureBoundingBox;Ljava/util/Random;FIIIIIIIIZ)V	randomlyFillWithBlocks	(Lnet/minecraft/world/World;Lnet/minecraft/world/gen/structure/StructureBoundingBox;Ljava/util/Random;FIIIIIILnet/minecraft/block/Block;Lnet/minecraft/block/Block;Z)V
+net/minecraft/block/BlockFlower	canThisPlantGrowOnThisBlockID	(I)Z	canPlaceBlockOn	(Lnet/minecraft/block/Block;)Z
+net/minecraft/block/BlockBasePressurePlate	getMetaFromWeight	(I)I	getMetaFromPower	(I)I
+net/minecraft/block/BlockBasePressurePlate	getPowerSupply	(I)I	getPowerFromMeta	(I)I
+net/minecraft/block/BlockSlab	getFullSlabName	(I)Ljava/lang/String;	func_150002_b	(I)Ljava/lang/String;
+net/minecraft/item/Item	getPotionEffect	()Ljava/lang/String;	getPotionEffect	(Lnet/minecraft/item/ItemStack;)Ljava/lang/String;
+net/minecraft/item/Item	isPotionIngredient	()Z	isPotionIngredient	(Lnet/minecraft/item/ItemStack;)Z
+# --- hooks the 1.6.4 engine asked with another shape than the 1.7.10 shim (found by the descriptor enumeration of tools/dev/agent-tasks/hook-shapes.md)
+net/minecraft/entity/Entity	playStepSound	(IIII)V	playStepSound	(IIILnet/minecraft/block/Block;)V
+net/minecraft/world/biome/BiomeGenBase	getBiomeGrassColor	()I	getBiomeGrassColor	(III)I
+net/minecraft/world/biome/BiomeGenBase	getBiomeFoliageColor	()I	getBiomeFoliageColor	(III)I
+net/minecraft/world/biome/BiomeGenBase	getFloatTemperature	()F	getFloatTemperature	(III)F
+net/minecraft/block/ITileEntityProvider	createNewTileEntity	(Lnet/minecraft/world/World;)Lnet/minecraft/tileentity/TileEntity;	createNewTileEntity	(Lnet/minecraft/world/World;I)Lnet/minecraft/tileentity/TileEntity;
+net/minecraft/item/ItemFood	getHealAmount	()I	getHealAmount	(Lnet/minecraft/item/ItemStack;)I
+net/minecraft/item/ItemFood	getSaturationModifier	()F	getSaturationModifier	(Lnet/minecraft/item/ItemStack;)F
+net/minecraft/block/Block	idPicked	(Lnet/minecraft/world/World;III)I	getItem	(Lnet/minecraft/world/World;III)Lnet/minecraft/item/Item;
+net/minecraft/block/Block	canCreatureSpawn	(Lnet/minecraft/entity/EnumCreatureType;Lnet/minecraft/world/World;III)Z	canCreatureSpawn	(Lnet/minecraft/entity/EnumCreatureType;Lnet/minecraft/world/IBlockAccess;III)Z
+net/minecraft/block/Block	isBlockFoliage	(Lnet/minecraft/world/World;III)Z	isFoliage	(Lnet/minecraft/world/IBlockAccess;III)Z
+# a mod's own IBlockAccess (a renderer's view of copied or translated blocks) reads ids: the shim's renderers and facades ask it getBlock (calls of getBlockId go through the facade)
+net/minecraft/world/IBlockAccess	getBlockId	(III)I	getBlock	(III)Lnet/minecraft/block/Block;	declarations

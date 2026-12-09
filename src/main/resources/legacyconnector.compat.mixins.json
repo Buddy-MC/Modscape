@@ -1,0 +1,37 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "org.kylepitcock.legacyconnector.mixin.compat",
+  "compatibilityLevel": "JAVA_21",
+  "plugin": "org.kylepitcock.legacyconnector.mixinplugin.LegacyMixinPlugin",
+  "mixins": [
+    "ArchitecturyEventImplMixin",
+    "GroovyLegacyClassResolverMixin",
+    "BetterP2POptionalTunnelMixin",
+    "MantleBlockDropsAttributeGuardMixin",
+    "HbmTagStackDisplayMixin",
+    "ZenNativeShimUpcastMixin",
+    "ZenNativePackageTraversalMixin",
+    "ZenNativeWrapperCasterMixin",
+    "ThermalDuctSubtypeMixin",
+    "KubeJSBlockBuilderLegacyAliasesMixin",
+    "KubeJSBlockEntityLegacyInventoryMixin",
+    "KubeJSItemBuilderLegacyGlowMixin",
+    "KubeJSItemModificationLegacyBuilderMixin",
+    "KubeJSBlockEntityTickLegacyViewMixin",
+    "KubeJSConsoleExecutorShutdownRaceMixin",
+    "UniDictIeIntegrationGuardMixin",
+    "UniversalTweaksDimensionUnloadMixin"
+  ],
+  "client": [
+    "BetterQuestingStencilBootstrapMixin",
+    "DataComponentHolderGuardMixin",
+    "RocketnauticsStarPlasmaMixin",
+    "AurorasIrisStateMixin",
+    "KubeJSKeybindLegacyMappingMixin",
+    "PalladiumCoreRendererRegistryProbeMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

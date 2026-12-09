@@ -1,0 +1,5 @@
+net.minecraft.entity.item.EntityItem.deliverItemViaDrone(DDD)V   # 1 user(s): WayofTime.alchemicalWizardry.common.entity.mob.MailOrderEntityItem
+net.minecraft.entity.player.EntityPlayer.func_146104_a(Llegacyconnector_synth/v1_7_10/net/minecraft/tileentity/TileEntityBeacon;)V   # 1 user(s): team.chisel.block.BlockCarvableBeacon
+net.minecraft.entity.player.EntityPlayer.func_146104_a(Llegacyconnector_synth/v1_7_10/net/minecraft/tileentity/TileEntityBeacon;)V
+# ---- 1.12.2 (link check of 186 1.12.2 mods, see tools/dev/test-mods-1.12.2.md; most used first)
+net.minecraft.entity.passive.EntityTameable.NO_ANIMATION:Lnet/ilexiconn/llibrary/server/animation/Animation;   # 3 mod(s): fossilsarcheology-8.0.6, iceandfire-1.9.1, rats-3.2.13; e.g. fossilsarcheology.server.entity.prehistoric.EntityPrehistoric, com.github.alexthe666.iceandfire.entity.EntityDragonBase   [skip: LLibrary core-mod field patched into vanilla, not part of 1.12.2]

@@ -1,0 +1,817 @@
+import java.time.Instant
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+
+plugins {
+    id 'java-library'
+    id 'idea'
+    id 'net.neoforged.moddev' version '2.0.148'
+}
+
+// The root project is the *runtime* half of MC Compatibility: a normal NeoForge mod that contains the
+// re-implemented legacy APIs (the "shim", packages legacyconnector.v1_7_10 / legacyconnector.v1_12_2) and the bridges
+// that connect them to NeoForge. The :loader project is the service-layer half that translates jars.
+version = mod_version
+// Release and nightly builds pass their full version on the command line.
+if (!gradle.startParameter.projectProperties.containsKey('mod_version')) {
+    def timestamp = DateTimeFormatter.ofPattern("uuuuMMdd'T'HHmmss'Z'", Locale.ROOT)
+            .withZone(ZoneOffset.UTC).format(Instant.now())
+    version = "${mod_version}-snapshot.${timestamp}"
+}
+group = mod_group_id
+evaluationDependsOn(':loader')
+
+repositories {
+    mavenLocal()
+    mavenCentral()
+    maven { // Rhino is an optional KubeJS integration; compile-only for its Context-injection method signature
+        url = 'https://maven.latvian.dev/releases'
+        content { includeGroup 'dev.latvian.mods' }
+    }
+    maven { url = 'https://maven.theillusivec4.top/' } // Curios (Baubles bridge)
+    maven { url = 'https://maven.blamejared.com/' } // JEI (NEI bridge)
+    maven { // Jade (Waila bridge)
+        url = 'https://api.modrinth.com/maven'
+        content { includeGroup 'maven.modrinth' }
+    }
+    maven { // TerraBlender (embedded; legacy biomes are placed as a TerraBlender region)
+        url = 'https://maven.minecraftforge.net/'
+        content { includeGroup 'com.github.glitchfiend' }
+    }
+    maven { // Forge 1.7.10's lzma library (LZMA.LzmaInputStream), served by Mojang's library host
+        url = 'https://libraries.minecraft.net/'
+        content { includeGroup 'lzma' }
+    }
+    maven { // Create (contraption movement checks for legacy blocks)
+        url = 'https://maven.createmod.net'
+        content { includeGroup 'com.simibubi.create' }
+    }
+}
+
+base {
+    archivesName = mod_id
+}
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+// Helper tools read class files built for 21: run them on a 21 JVM even when the IDE starts Gradle on an older JDK.
+tasks.withType(JavaExec).configureEach {
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+}
+
+def shimIndexFile = layout.buildDirectory.file('generated/shimIndex/legacyconnector/shim-index.txt')
+
+neoForge {
+    version = project.neo_version
+
+    parchment {
+        mappingsVersion = project.parchment_mappings_version
+        minecraftVersion = project.parchment_minecraft_version
+    }
+
+    runs {
+        client {
+            client()
+            jvmArgument '-Xmx6G'
+        }
+
+        server {
+            server()
+            programArgument '--nogui'
+            // The fixture mod stops the server after its self test when this is set (CI-style smoke test).
+            systemProperty 'legacytest.autostop', System.getProperty('legacytest.autostop', 'false')
+        }
+
+        // Automated smoke test in its own directory: boots a dedicated server with the mods in run-servertest/mods,
+        // lets the fixture mod run its self test, then stops.
+        serverTest {
+            server()
+            gameDirectory = project.file('run-servertest')
+            programArgument '--nogui'
+            systemProperty 'legacytest.autostop', 'true'
+            // -PmixinExport: writes the classes after mixin to <gameDir>/.mixin.out and counts the injections (verifies that a mixin applies)
+            if (project.hasProperty('mixinExport')) { jvmArgument '-Dmixin.debug.export=true'; jvmArgument '-Dmixin.debug.countInjections=true' }
+            systemProperty 'legacyconnector.entitySelfTest', 'true'
+        }
+
+        // Server test over a hand-picked subset of mods (see build/devtools/run-subset.sh): run-subtest/mods holds links.
+        serverSubTest {
+            server()
+            // Separate game/config/world/cache directories allow one-mod regression runs.
+            gameDirectory = project.file(project.findProperty('subTestDir') ?: 'run-subtest')
+            programArgument '--nogui'
+            // -Pmappings125 (with the loader built the same way): puts the 1.2.5 join table on the classpath (1.2.5 support itself is on by default); jars in mods/1.2.5 are hosted through the 1.4.7 chain (docs/wiki/Legacy-1.2.5.md)
+            systemProperty 'legacytest.autostop', 'true'
+            systemProperty 'legacyconnector.autostopTicks', project.findProperty('autostopTicks') ?: '700'
+            // -Pjfr=<file.jfr>: Java Flight Recorder (profile settings) for the whole run; analyse with tools/dev/perf/jfr_report.py (docs/wiki/Performance.md)
+            if (project.hasProperty('jfr')) jvmArgument '-XX:StartFlightRecording=filename=' + project.property('jfr') + ',settings=profile,dumponexit=true'
+            // -PmsptLog=<ticks>: a "MSPT over N ticks" line (mean, p50, p99, max, heap) every N server ticks; -PmemoryLog logs heap and direct memory every 10 s
+            if (project.hasProperty('msptLog')) systemProperty 'legacyconnector.msptLog', project.property('msptLog')
+            if (project.hasProperty('memoryLog')) systemProperty 'legacyconnector.memoryLog', 'true'
+            // -PneiDump: "NEI DUMP" lines after the block self test: each NEI -> JEI handler's recipe count (with fluids) and catalysts, the crafting stations
+            if (project.hasProperty('neiDump')) systemProperty 'legacyconnector.neiDump', 'true'
+            // -PtileRoundTrip=place, then =check on a second run over the same world: legacy tile entities keep their items over a save and restart
+            if (project.hasProperty('tileRoundTrip')) systemProperty 'legacyconnector.tileRoundTrip', project.property('tileRoundTrip')
+            // runs the client blockstate translation on the server too (logs "1.12.2 blockstates: N translated, M fell back"); -PassetsDump=<dir> writes it
+            systemProperty 'legacyconnector.assetsSelfTest', project.findProperty('assetsDump') ?: 'true'
+            // -PclientProxies=mekanism.client.ClientProxy,...: runs those mods' client registrations (state mappers) for the translation too
+            if (project.hasProperty('clientProxies')) systemProperty 'legacyconnector.assetsClientProxies', project.property('clientProxies')
+            systemProperty 'legacyconnector.entitySelfTest', project.findProperty('selfTests') ?: 'true'
+            // -Pmappings125: host the jars of mods/1.2.5 (needs a loader built with the same property)
+            // -PcoremodReport: the coremod hook report lists every place that has no equivalent yet
+            if (project.hasProperty('coremodReport')) systemProperty 'legacyconnector.coremodHooks.report', 'full'
+            // Opt-in observation of real player/chunk natural-spawn cycles; not part of normal build checks.
+            if (project.hasProperty('naturalSpawnTickSelfTest')) {
+                systemProperty 'legacyconnector.naturalSpawnTickSelfTest', project.property('naturalSpawnTickSelfTest')
+                systemProperty 'legacyconnector.naturalSpawnTickTestTicks', project.findProperty('naturalSpawnTickTestTicks') ?: '2400'
+            }
+            // -PserverTickScript=<file.js>: runs that JavaScript on every server tick (see core/ServerTickScript; -PserverTickScriptFrom=<tick>)
+            if (project.hasProperty('serverTickScript')) {
+                systemProperty 'legacyconnector.serverTickScript', project.property('serverTickScript')
+                systemProperty 'legacyconnector.serverTickScriptFrom', project.findProperty('serverTickScriptFrom') ?: '200'
+            }
+            // -PserverDevScript=<dir>: evaluates dir/*.js once on the server thread (core/ServerDevScript)
+            if (project.hasProperty('serverDevScript')) systemProperty 'legacyconnector.serverDevScript', project.property('serverDevScript')
+            // -PserverScript=<dir>: long-lived script console, runs the *.js files dropped into the directory (core/ServerScript); -PserverScriptMod=<legacy mod id>
+            if (project.hasProperty('serverScript')) systemProperty 'legacyconnector.serverScript', project.property('serverScript')
+            if (project.hasProperty('serverScriptMod')) systemProperty 'legacyconnector.serverScriptMod', project.property('serverScriptMod')
+            // -PgenTiming: per-generator timing of the legacy world generators (a log line every 20 s and at shutdown)
+            if (project.hasProperty('genTiming')) systemProperty 'legacyconnector.genTiming', 'true'
+        }
+
+        // Client smoke test: boots the client in run-clienttest (mods: run-clienttest/mods), reports texture and
+        // model problems per mod once the title screen shows, then quits.
+        clientTest {
+            client()
+            gameDirectory = project.file('run-clienttest')
+            systemProperty 'legacyconnector.clientSelfTest', 'true'
+        }
+
+        // Graphical test: creates a world, builds showcases of legacy blocks/items and writes screenshots to
+        // run-screenshots/shots (see tools/dev/run-screenshot-test.sh).
+        screenshotTest {
+            client()
+            gameDirectory = project.file(project.findProperty('shotDir') ?: 'run-screenshots') // -PshotDir=run-atm10: a copy of a real pack
+            if (project.hasProperty('shotDir')) jvmArguments.addAll('-Xmx12G')
+            systemProperty 'legacyconnector.screenshotTest', 'true'
+            // -Pmappings125: host the 1.2.5 jars of mods/1.2.5 (needs the join table in the loader, see docs/wiki/Legacy-1.2.5.md)
+            ['shotWorldType', 'shotMods', 'shotBlocksPerMod', 'shotItemsPerMod', 'shotTour', 'shotSeed', 'shotScenario', 'shotLoadWorld', 'shotRenderDistance', 'shotBlocks', 'shotItems', 'shotEntities', 'shotMetas', 'shotCommands', 'debugIcons', 'debugAssets', 'debugAsm'].each { p ->
+                if (project.hasProperty(p)) systemProperty 'legacyconnector.' + p, project.property(p)
+            }
+            if (project.hasProperty('shotWidth') && project.hasProperty('shotHeight')) {
+                programArgument '--width'
+                programArgument project.property('shotWidth').toString()
+                programArgument '--height'
+                programArgument project.property('shotHeight').toString()
+            }
+        }
+
+        configureEach {
+            if (project.hasProperty('embeddedLibs')) systemProperty 'legacyconnector.libsDir', layout.buildDirectory.dir('legacy-libs').get().asFile.absolutePath
+            systemProperty 'forge.logging.markers', 'REGISTRIES'
+            // optional translation cache shared between worktrees (see docs/wiki/Development.md)
+            if (System.getenv('LEGACYCONNECTOR_SHARED_CACHE')) systemProperty 'legacyconnector.sharedCache', System.getenv('LEGACYCONNECTOR_SHARED_CACHE')
+            // In production the loader reads the index from the embedded runtime jar.
+            systemProperty 'legacyconnector.shimIndex', shimIndexFile.get().asFile.absolutePath
+            // ... and legacy coremods' FML classes from the runtime jar; in development, from its compiled classes.
+            systemProperty 'legacyconnector.runtimeClasses', sourceSets.main.java.classesDirectory.get().asFile.absolutePath
+            logLevel = org.slf4j.event.Level.INFO
+        }
+    }
+
+    mods {
+        "${mod_id}" {
+            sourceSet(sourceSets.main)
+        }
+    }
+}
+
+configurations {
+    // The legacy-era libraries embedded as resources of the distributable jar (see the comment at their declaration).
+    legacyLibs { transitive = false }
+}
+
+dependencies {
+    // The loader must sit on the boot/service layer in development, exactly like in production.
+    additionalRuntimeClasspath project(':loader')
+
+    // Optional integrations: only used when the mod is installed (legacy library bridges).
+    compileOnly "top.theillusivec4.curios:curios-neoforge:${curios_version}:api"
+    compileOnly("maven.modrinth:QeB3NRC5:RN6Eu9Y3") { transitive = false } // Re:Avaritia 1.21.1-1.4.4
+    compileOnly "maven.modrinth:jade:${jade_version}"
+    compileOnly("com.blamejared.crafttweaker:CraftTweaker-neoforge-1.21.1:${crafttweaker_version}") { transitive = false }
+    compileOnly "mezz.jei:jei-1.21.1-neoforge-api:${jei_version}"
+    compileOnly "vazkii.patchouli:Patchouli:${patchouli_version}:api" // Patchouli bridge (1.12.2 books and API); blamejared maven
+    compileOnly("com.simibubi.create:create-1.21.1:${create_version}") { transitive = false }
+    compileOnly "dev.latvian.mods:rhino-neoforge:2006.2.4-build.17" // optional KubeJS 7 Rhino Context API; not bundled at runtime
+
+    // TerraBlender (LGPL-3.0): the only biome placement path for legacy mod biomes (a region of its overworld layout, which Terralith, Tectonic,
+    // Biomes O' Plenty... also use). Embedded (jar-in-jar) with an open-ended range so a separately installed TerraBlender wins.
+    jarJar(implementation("com.github.glitchfiend:TerraBlender-neoforge:${terrablender_version}")) {
+        transitive = false
+        version { strictly "[${terrablender_version},)"; prefer terrablender_version }
+    }
+
+    // Pehkui (MIT, Modrinth): entity size scaling (hitbox, eye height, model). Legacy Entity.setSize / eyeHeight and Fisk's Heroes' size
+    // manipulation go through its ScaleTypes API instead of our own dimension mixin. Embedded (jar-in-jar); a separately installed newer Pehkui wins.
+    jarJar(implementation("maven.modrinth:pehkui:${pehkui_version}")) {
+        // an exact version: Modrinth's maven answers 404 to the HEAD request Gradle makes to list versions for a range
+        version { strictly pehkui_version }
+    }
+
+    // Libraries Minecraft 1.7.10 / 1.12.2 shipped and legacy mods use directly, absent from 1.21.1. NOT jar-in-jar: a jar-in-jar library
+    // always enters the game module layer, and a modern mod that bundles the same packages (ScalableCatsForce ships Scala 2.13) then stops
+    // the launch with "Modules X and Y export package scala.annotation". They are plain resources of the distributable jar
+    // (META-INF/legacyconnector/libs); the loader's BundledLibraries hands each one to FML only when a legacy mod uses it and the
+    // rest of the pack does not already provide it. In development they stay on the class path.
+    for (lib in ['net.sf.trove4j:trove4j:3.0.3', 'javax.vecmath:vecmath:1.5.2',
+                 // Forge 1.7.10 shipped Scala 2.11 for Scala mods (ProjectRed, ForgeMultipart, ...).
+                 'org.scala-lang:scala-library:2.11.1', 'org.scala-lang:scala-reflect:2.11.1',
+                 'org.scala-lang.modules:scala-parser-combinators_2.11:1.0.1', 'org.scala-lang.modules:scala-xml_2.11:1.0.2',
+                 // Forge 1.12.2 put typesafe config and akka on the game classpath too (OpenComputers' Scala code uses both; Apache 2.0, ~3 MB).
+                 'com.typesafe:config:1.2.1', 'com.typesafe.akka:akka-actor_2.11:2.3.3',
+                 // Java 8 had javax.activation (removed from the JDK in 11); 1.12.2 mods use it for MIME types (Silent Lib, Scaling Health).
+                 'com.sun.activation:jakarta.activation:1.2.2',
+                 // Minecraft 1.6.4's launcher libraries included argo (JSON; 3.x keeps the 2.x argo.jdom API, whose 2.25 pom Gradle cannot parse); CodeChickenCore's DepLoader reads its dependency list with it.
+                 'net.sourceforge.argo:argo:3.5',
+                 // Forge 1.7.10 / 1.6.4 shipped lzma:lzma:0.0.1 (LZMA.LzmaInputStream); mods use it to read compressed model data.
+                 'lzma:lzma:0.0.1']) {
+        legacyLibs(lib)
+        if (project.hasProperty('embeddedLibs')) {
+            // test mode: the libraries are NOT on the run class path; the loader reads them from build/legacy-libs like the production jar's resources
+            compileOnly lib
+        } else {
+            implementation lib
+            additionalRuntimeClasspath lib
+        }
+    }
+    // Scala 2.10 for Forge 1.6.4 / 1.5.2 mods (bdew's Gendustry, BD Lib): only in the bundle, never on the class path (2.11 is the class path's Scala).
+    legacyLibs 'org.scala-lang:scala-library:2.10.3'
+    legacyLibs 'org.scala-lang:scala-reflect:2.10.3'
+    // Java 8 shipped Nashorn (legacy mods script with jdk.nashorn, relocated to the standalone engine; the dev remote control
+    // evaluates JavaScript with it too). NeoForge ships the same engine for its coremods, so it is not embedded: a second
+    // copy in the game layer stops the game from starting ("Module scala.reflect reads more than one module named
+    // org.openjdk.nashorn").
+    implementation 'org.openjdk.nashorn:nashorn-core:15.4'
+
+    // Unit tests of the pure logic of the addon API (api.internal.AddonOrder).
+    testImplementation platform('org.junit:junit-bom:5.10.2')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testImplementation 'com.google.code.gson:gson:2.10.1' // book json conversion tests (Gson is not on the test class path otherwise)
+    testImplementation project(':loader') // SwitchRegistryTest: the loader's LoaderFlags go into the same documentation page as the runtime's Flags
+    testImplementation "mezz.jei:jei-1.21.1-neoforge-api:${jei_version}" // Jei1122ApiTest: the bridge's classes link against the modern JEI API
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    // Match the launcher's parser; Nashorn otherwise pulls ASM 7 into standalone tests (cannot read Java 21 fixtures).
+    testRuntimeOnly "org.ow2.asm:asm:${asm_version}"
+}
+// Game classes (netty, vanilla packets) for the tests of shim classes that mention them in their signatures; nothing is bootstrapped.
+sourceSets.test.compileClasspath += sourceSets.main.compileClasspath
+sourceSets.test.runtimeClasspath += sourceSets.main.compileClasspath
+// CPU vertex captures use LWJGL's native memory allocator, with the same platform natives as the game launch.
+sourceSets.test.runtimeClasspath += sourceSets.main.runtimeClasspath.filter { it.name.startsWith('lwjgl-') && it.name.contains('-natives-') }
+// Audio instance tests bootstrap vanilla registries; their translations/version live in the generated resource artifact.
+sourceSets.test.runtimeClasspath += files(layout.buildDirectory.file("moddev/artifacts/neoforge-${neo_version}-client-extra-aka-minecraft-resources.jar"))
+// ... and the tests of the energy bridges name NeoForge's IEnergyStorage / Direction directly
+sourceSets.test.compileClasspath += sourceSets.main.compileClasspath
+tasks.withType(Test).configureEach { useJUnitPlatform() }
+tasks.named('test', Test) {
+    useJUnitPlatform { excludeTags 'actual-mod' }
+    // ShimClientTypesTest: ./gradlew test --tests '*ShimClientTypesTest' -Dshim.client.update=true rewrites tools/dev/shim-client-baseline.txt (shrinking only)
+    if (System.getProperty('shim.client.update') != null) systemProperty 'shim.client.update', System.getProperty('shim.client.update')
+}
+
+// Local original jars are developer-supplied fixtures, never a dependency of check/build or release packaging.
+tasks.register('actualModTest', Test) {
+    group = 'verification'
+    description = 'Runs opt-in tests against locally supplied original mods and the Beta reference client.'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform { includeTags 'actual-mod' }
+    shouldRunAfter tasks.named('test')
+    // These tests discover local archives/caches dynamically; their results must not be reused across fixture sets.
+    outputs.upToDateWhen { false }
+    outputs.doNotCacheIf('uses locally supplied original jars') { true }
+    testLogging { events 'skipped' }
+}
+
+// The addon API alone (classes + sources), the compile-time dependency of addons: build/dist/legacyconnector-api-<version>.jar.
+// Not a mod: at runtime the API is part of the Legacy Connector jar.
+tasks.register('apiJar', Jar) {
+    group = 'build'
+    description = 'Builds the jar addons compile against (only org.kylepitcock.legacyconnector.api, without api.internal).'
+    dependsOn tasks.named('classes')
+    archiveBaseName = 'legacyconnector-api'
+    archiveVersion = mod_version
+    destinationDirectory = layout.buildDirectory.dir('dist')
+    from(sourceSets.main.output.classesDirs) {
+        include 'org/kylepitcock/legacyconnector/api/**'
+    }
+    from(sourceSets.main.java.srcDirs) {
+        include 'org/kylepitcock/legacyconnector/api/**'
+        exclude 'org/kylepitcock/legacyconnector/api/internal/**'
+    }
+}
+
+// The run configurations reference the loader's jar by path; without this they would launch a stale loader.
+tasks.matching { it.name.startsWith('run') || (it.name.startsWith('prepare') && it.name.endsWith('Run')) }.configureEach {
+    dependsOn ':loader:jar'
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Shim index: every legacy API class/member the runtime provides. The loader uses it to drop duplicate
+// copies of Forge classes from legacy jars and to report APIs a legacy mod needs that are not implemented.
+// ---------------------------------------------------------------------------------------------------------
+def generateShimIndex = tasks.register('generateShimIndex', JavaExec) {
+    dependsOn tasks.named('compileJava')
+    classpath = project(':loader').sourceSets.main.runtimeClasspath
+    mainClass = 'org.kylepitcock.legacyconnector.loader.shim.ShimIndexGenerator'
+    def classDirs = sourceSets.main.output.classesDirs
+    inputs.files classDirs
+    outputs.file shimIndexFile
+    argumentProviders.add({ [shimIndexFile.get().asFile.absolutePath] + classDirs.files.collect { it.absolutePath } } as CommandLineArgumentProvider)
+}
+// Members of the hand-written shim may be added, never silently removed or changed (a mod that linked against one would turn into an
+// unresolved reference, "gap_shim" in the probe): compared with tools/dev/shim-members.txt.gz; accept an intended removal with
+// `python tools/dev/check_shim_members.py --update`.
+def checkShimMembers = tasks.register('checkShimMembers', Exec) {
+    dependsOn generateShimIndex
+    inputs.file shimIndexFile
+    inputs.file layout.projectDirectory.file('tools/dev/shim-members.txt.gz')
+    inputs.file layout.projectDirectory.file('tools/dev/check_shim_members.py')
+    outputs.upToDateWhen { false }
+    def isWin = System.getProperty('os.name').toLowerCase().contains('win')
+    commandLine isWin ? ['python', 'tools/dev/check_shim_members.py'] : ['python3', 'tools/dev/check_shim_members.py']
+}
+tasks.named('check') { dependsOn checkShimMembers }
+// Code keyed by a specific mod's name belongs under a compat/ package; existing mentions are frozen in tools/dev/mod-specific-baseline.txt and may
+// only go down (CLAUDE.md, "Fix generically first").
+def checkModSpecific = tasks.register('checkModSpecific', Exec) {
+    outputs.upToDateWhen { false }
+    def isWin = System.getProperty('os.name').toLowerCase().contains('win')
+    commandLine isWin ? ['python', 'tools/dev/check_mod_specific.py'] : ['python3', 'tools/dev/check_mod_specific.py']
+}
+tasks.named('check') { dependsOn checkModSpecific }
+sourceSets.main.resources.srcDir(layout.buildDirectory.dir('generated/shimIndex'))
+tasks.named('processResources') {
+    dependsOn generateShimIndex
+    // single source of truth for the 1.12 -> 1.21.1 vanilla texture renames: the loader owns the table, the runtime reads a copy
+    from(project(':loader').layout.projectDirectory.dir('src/main/resources/legacyconnector/resource')) { into 'legacyconnector/resource' }
+}
+
+// Compile-only "legacy API" jars that look like the original Forge/Minecraft API to a Java 8 compiler.
+['1_7_10', '1_12_2'].each { ver ->
+    tasks.register("legacyApiStubs${ver}", JavaExec) {
+        dependsOn tasks.named('compileJava')
+        classpath = project(':loader').sourceSets.main.runtimeClasspath
+        mainClass = 'org.kylepitcock.legacyconnector.loader.shim.LegacyApiStubGenerator'
+        def classDir = sourceSets.main.java.classesDirectory
+        def out = layout.buildDirectory.file("legacy-api/legacy-api-${ver}.jar")
+        inputs.dir classDir
+        outputs.file out
+        argumentProviders.add({ [classDir.get().asFile.absolutePath, "legacyconnector/v${ver}/".toString(), out.get().asFile.absolutePath] } as CommandLineArgumentProvider)
+    }
+}
+
+// 1.20.1 gap report (milestone 0): ./gradlew gap1201 -PsrgTable=srg.tsv -PtargetJars=a.jar,b.jar -PgapJars=dir [-PgapReport=file]
+// SRG table: built by :loader:genSrgMojang1201 (default); targets: Minecraft 1.21.1 (Mojang names) + NeoForge, e.g. build/moddev/artifacts/neoforge-*-merged.jar
+// -PtargetJars=@list: a list file (longer than the Windows command line); the shim classes are appended in a copy
+def gapTargets(String targetJars, String classDirs) {
+    if (!targetJars.startsWith('@')) return targetJars + ',' + classDirs
+    def merged = new File(buildDir, 'gap1201-targets.txt')
+    merged.parentFile.mkdirs()
+    merged.text = new File(targetJars.substring(1)).readLines().join(',') + ',' + classDirs
+    return '@' + merged.absolutePath
+}
+def registerGap = { String taskName, String mcVersion, String srgTask, String srgDefault ->
+  tasks.register(taskName, JavaExec) {
+    dependsOn srgTask, 'classes', generateShimIndex // the Forge facades (legacyconnector/v1_20_1) count as present
+    // gson (the provenance watermark of the transformer) and the fancy mod loader's annotations are compileOnly in the loader
+    classpath = project(':loader').sourceSets.main.runtimeClasspath + project(':loader').sourceSets.main.compileClasspath.filter { it.name.startsWith('gson') || it.name.startsWith('slf4j') }
+    systemProperty 'gap.mc', mcVersion
+    if (project.findProperty('gap.source')) systemProperty 'gap.source', project.findProperty('gap.source').toString() // offline chain experiment: 1.19.2 jars run stage C then D
+    if (project.findProperty('gap.srgOverlay')) systemProperty 'gap.srgOverlay', project.findProperty('gap.srgOverlay').toString() // EXPERIMENTAL 1.19.2: second SRG table whose names win (ids still present in 1.20.1)
+    mainClass = 'org.kylepitcock.legacyconnector.loader.tools.Gap1201'
+    // -Pgap.translate=true runs the jars through Forge1201Transformer first (the report then shows what the layer leaves); -Pgap.limit=N rows per list
+    if (project.findProperty('gap.translate')) systemProperty 'gap.translate', project.findProperty('gap.translate').toString()
+    systemProperty 'gap.shimIndex', shimIndexFile.get().asFile.absolutePath // -Pgap.translate: the translator sees the facades like the game
+    if (project.findProperty('gap.softlist')) systemProperty 'gap.softlist', project.findProperty('gap.softlist').toString()
+    if (project.findProperty('gap.assumeNative')) systemProperty 'gap.assumeNative', project.findProperty('gap.assumeNative').toString()
+    if (project.findProperty('gap.limit')) systemProperty 'gap.limit', project.findProperty('gap.limit').toString()
+    if (project.findProperty('gap.translated.dir')) systemProperty 'gap.translated.dir', project.findProperty('gap.translated.dir').toString()
+    maxHeapSize = '3g'
+    argumentProviders.add({
+        def renames = fileTree(dir: 'loader/src/main/resources/legacyconnector/forward/1.20.1', include: ['forge-*.tsv', 'mc-classes.tsv']).files.join(',')
+        if (project.findProperty('gap.extraRenames')) renames = project.findProperty('gap.extraRenames').toString() + ',' + renames // the jar's own class names first (1.16.5: MCP -> Mojang), then the 1.20.1 -> 1.21.1 rows
+        def jars = fileTree(dir: project.findProperty('gapJars') ?: 'test-mods4', include: '*.jar').files.collect { it.absolutePath }.sort()
+        if (jars.join(' ').length() > 6000) { // a pack of hundreds of jars: the Windows command line is limited, hand over "@file" (one path per line)
+            def jarList = new File(buildDir, "${taskName}-jars.txt")
+            jarList.parentFile.mkdirs()
+            jarList.text = jars.join(System.lineSeparator())
+            jars = ['@' + jarList.absolutePath]
+        }
+        [(project.findProperty('srgTable') ?: project(':loader').layout.buildDirectory.file(srgDefault).get().asFile.absolutePath).toString(), renames, gapTargets(project.findProperty('targetJars').toString(), sourceSets.main.output.classesDirs.files.collect { it.absolutePath }.join(',')),
+         (project.findProperty('gapReport') ?: layout.buildDirectory.file("reports/${taskName}.txt").get().asFile.absolutePath).toString()] + jars
+    } as CommandLineArgumentProvider)
+}
+}
+registerGap('gap1201', '1.20.1', ':loader:genSrgMojang1201', 'generated/srg-mojang/legacyconnector/mappings/1.20.1/srg-mojang.tsv')
+// EXPERIMENTAL (scoping of 1.19.2, docs/wiki/Legacy-1.19.2-Estimate.md), opt-in: ./gradlew gap1192 -Pexperimental.mc1192=true -PtargetJars=... -PgapJars=<dir of 1.19.2 jars>
+// [-Pgap.srgOverlay=<1.20.1 srg-mojang.tsv>]; the 1.20.1 -> 1.21.1 tables are applied as they are. No translation (-Pgap.translate is for 1.20.1 jars).
+if (project.findProperty('experimental.mc1192')) registerGap('gap1192', '1.19.2', ':loader:genSrgMojang1192', 'generated/srg-mojang-1192/legacyconnector/mappings/1.19.2/srg-mojang.tsv')
+// 1.18.2 and 1.16.5 scoping (docs/wiki/Legacy-1.18.2-Estimate.md, Legacy-1.16.5-Estimate.md): -Pexperimental.mc1182=true / -Pexperimental.mc1165=true; for 1.16.5 also pass
+// -Pgap.extraRenames=<loader/build/generated/srg-mojang-1165/legacyconnector/mappings/1.16.5/mc-classes.tsv> (MCP class names -> Mojang names)
+if (project.findProperty('experimental.mc1182')) registerGap('gap1182', '1.18.2', ':loader:genSrgMojang1182', 'generated/srg-mojang-1182/legacyconnector/mappings/1.18.2/srg-mojang.tsv')
+if (project.findProperty('experimental.mc1165')) registerGap('gap1165', '1.16.5', ':loader:genSrgMojang1165', 'generated/srg-mojang-1165/legacyconnector/mappings/1.16.5/srg-mojang.tsv')
+
+// Offline mixin target census of Forge 1.20.1 jars (no game): ./gradlew mixinSurvey1201 -PsurveyJars=dir1,dir2 [-PsurveyReport=file]; ranked by tools/dev/mixin_census_1201.py
+tasks.register('mixinSurvey1201', JavaExec) {
+    dependsOn ':loader:classes'
+    classpath = project(':loader').sourceSets.main.runtimeClasspath + project(':loader').sourceSets.main.compileClasspath.filter { it.name.startsWith('gson') || it.name.startsWith('slf4j') }
+    mainClass = 'org.kylepitcock.legacyconnector.loader.transform.Mixin1201Survey'
+    maxHeapSize = '2g'
+    argumentProviders.add({
+        [(project.findProperty('surveyReport') ?: layout.buildDirectory.file('reports/mixinSurvey1201.txt').get().asFile.absolutePath).toString()] + project.findProperty('surveyJars').toString().split(',').toList()
+    } as CommandLineArgumentProvider)
+}
+// Event tables of the 1.20.1 pipeline from the real jars (abstract NeoForge events, Forge events without a counterpart):
+// ./gradlew eventTables1201 -PeventJars=<neoforge merged>,<bus>,<fml loader> -PforgeJar=<forge-1.20.1-universal.jar> [-PeventOut=loader/src/main/resources/legacyconnector/forward/1.20.1/neoforge-abstract-events.tsv]
+tasks.register('eventTables1201', JavaExec) {
+    dependsOn ':loader:classes'
+    classpath = project(':loader').sourceSets.main.runtimeClasspath
+    mainClass = 'org.kylepitcock.legacyconnector.loader.tools.EventTables1201Tool'
+    argumentProviders.add({
+        def a = ['--neoforge', project.findProperty('eventJars').toString(), '--facades', 'src/main/java/legacyconnector/v1_20_1']
+        if (project.findProperty('forgeJar')) a += ['--forge', project.findProperty('forgeJar').toString()]
+        if (project.findProperty('eventOut')) a += ['--out', project.findProperty('eventOut').toString()]
+        a
+    } as CommandLineArgumentProvider)
+}
+// Deterministic single-JAR preflight report: ./gradlew preflight1201 -PpreflightJar=path/to/mod.jar [-PpreflightModsDirs=mods,other-mods]
+tasks.register('preflight1201', JavaExec) {
+    group = 'verification'
+    description = 'Writes a deterministic JSON and text preflight report for one Forge 1.20.1 JAR.'
+    dependsOn ':loader:classes', 'classes', generateShimIndex
+
+    classpath = project(':loader').sourceSets.main.runtimeClasspath +
+            project(':loader').sourceSets.main.compileClasspath.filter {
+                it.name.startsWith('gson') || it.name.startsWith('slf4j')
+            }
+    // ModDevGradle adds the pinned Minecraft / NeoForge development artifacts to the root main
+    // compile classpath. Pass those resource roots separately; the analyzer reads .class resources
+    // without defining or initializing target classes.
+    def targetCompileClasspath = sourceSets.main.compileClasspath
+    def connectorRuntimeOutput = sourceSets.main.output.classesDirs
+    inputs.files(targetCompileClasspath)
+    inputs.files(connectorRuntimeOutput)
+    inputs.property('connectorRuntimeOutputOrder', providers.provider {
+        connectorRuntimeOutput.files.collect { it.absolutePath }.join('\n')
+    })
+    def mappingProfileValue = project.findProperty('preflightMappingProfile')
+    if (mappingProfileValue) inputs.file(file(mappingProfileValue.toString()))
+    mainClass = 'org.kylepitcock.legacyconnector.loader.tools.forge1201.Forge1201PreflightAnalyzer'
+    maxHeapSize = '2g'
+    argumentProviders.add({
+        def jarValue = project.findProperty('preflightJar')
+        if (!jarValue) {
+            throw new GradleException("Missing -PpreflightJar=<path to Forge 1.20.1 JAR>")
+        }
+        def sourceJar = file(jarValue.toString())
+        if (!sourceJar.isFile()) {
+            throw new GradleException("Preflight JAR does not exist: ${sourceJar}")
+        }
+        def reportDir = file(project.findProperty('preflightReportDir')
+                ?: layout.buildDirectory.dir('reports/preflight1201').get().asFile)
+        def jsonFile = project.findProperty('preflightJson')
+                ? file(project.property('preflightJson').toString())
+                : new File(reportDir, sourceJar.name + '.json')
+        def textFile = project.findProperty('preflightText')
+                ? file(project.property('preflightText').toString())
+                : new File(reportDir, sourceJar.name + '.txt')
+        def args = [sourceJar.absolutePath]
+        def dirsValue = (project.findProperty('preflightModsDirs') ?: '').toString()
+        dirsValue.split(',').collect { it.trim() }.findAll { it }.each { dir ->
+            args.add('--mods-dir')
+            args.add(file(dir).absolutePath)
+        }
+        def refmapContext = project.findProperty('preflightRefmapContext')
+        if (refmapContext != null) {
+            args.add('--refmap-context')
+            args.add(refmapContext.toString())
+        }
+        def mappingProfile = project.findProperty('preflightMappingProfile')
+        if (mappingProfile != null) {
+            args.add('--mapping-profile')
+            args.add(file(mappingProfile.toString()).absolutePath)
+        }
+        def targetClasspathFile = new File(reportDir, 'target-classpath.txt')
+        def targetClasspathEntries = targetCompileClasspath.files.collect { it.absolutePath }
+        targetClasspathFile.parentFile.mkdirs()
+        targetClasspathFile.setText(targetClasspathEntries.join(System.lineSeparator())
+                + System.lineSeparator(), 'UTF-8')
+        args.add('--target-classpath-file')
+        args.add(targetClasspathFile.absolutePath)
+
+        // Connector-owned Forge shims are a separate runtime domain from NeoForge/Minecraft.
+        def connectorRuntimeClasspathFile = new File(reportDir, 'connector-runtime-classpath.txt')
+        def connectorRuntimeEntries = connectorRuntimeOutput.files.collect { it.absolutePath }
+        connectorRuntimeClasspathFile.parentFile.mkdirs()
+        connectorRuntimeClasspathFile.setText(connectorRuntimeEntries.join(System.lineSeparator())
+                + System.lineSeparator(), 'UTF-8')
+        args.add('--connector-runtime-classpath-file')
+        args.add(connectorRuntimeClasspathFile.absolutePath)
+        args.add('--json')
+        args.add(jsonFile.absolutePath)
+        args.add('--text')
+        args.add(textFile.absolutePath)
+        args
+    } as CommandLineArgumentProvider)
+}
+
+// Read-only target Minecraft 1.21.1 API inventory from the exact root ModDevGradle compile classpath.
+// The class-byte parser reuses Forge1201TargetApiVerifier.TargetIndex; no second hierarchy index is built.
+tasks.register('inventoryTargetApi1211', JavaExec) {
+    group = 'verification'
+    description = 'Writes a deterministic inventory of Minecraft classes and members on the resolved 1.21.1 compile classpath.'
+    dependsOn ':loader:classes'
+    classpath = project(':loader').sourceSets.main.runtimeClasspath +
+            project(':loader').sourceSets.main.compileClasspath.filter {
+                it.name.startsWith('gson') || it.name.startsWith('slf4j')
+            }
+    mainClass = 'org.kylepitcock.legacyconnector.loader.tools.forge1201.Forge1201TargetApiInventory'
+    maxHeapSize = '3g'
+
+    def targetCompileClasspath = sourceSets.main.compileClasspath
+    def classpathFile = layout.buildDirectory.file('reports/target-api/1.21.1/target-classpath.txt')
+    def reportFile = layout.buildDirectory.file('reports/target-api/1.21.1/target-api-inventory.json')
+    inputs.files(targetCompileClasspath)
+    inputs.property('targetClasspathOrder', providers.provider {
+        targetCompileClasspath.files.collect { it.absolutePath }.join('\n')
+    })
+    outputs.files(classpathFile, reportFile)
+
+    argumentProviders.add({
+        def entries = targetCompileClasspath.files.collect { it.absolutePath }
+        def listFile = classpathFile.get().asFile
+        listFile.parentFile.mkdirs()
+        listFile.setText(entries.join(System.lineSeparator()) + System.lineSeparator(), 'UTF-8')
+        [listFile.absolutePath, reportFile.get().asFile.absolutePath]
+    } as CommandLineArgumentProvider)
+}
+
+// 1.20.1: link translated jars with the JVM verifier on the game class path (invalid bytecode of the migration shows up as VerifyError):
+// ./gradlew gap1201 -Pgap.translate=true -Pgap.translated.dir=build/translated1201 ..., then ./gradlew verify1201 -PverifyDir=build/translated1201
+// API difference of a library between its 1.20.1 and 1.21.1 build: ./gradlew libApiDiff -Pold=a.jar -Pnew=b.jar -Ppkgs=dev/architectury/,... [-Preport=file]
+tasks.register('libApiDiff', JavaExec) {
+    dependsOn ':loader:classes'
+    classpath = project(':loader').sourceSets.main.runtimeClasspath
+    mainClass = 'org.kylepitcock.legacyconnector.loader.tools.LibApiDiff'
+    argumentProviders.add({ [project.findProperty('old').toString(), project.findProperty('new').toString(), project.findProperty('pkgs').toString()] +
+            (project.findProperty('report') || project.findProperty('renames') ? [(project.findProperty('report') ?: '').toString()] : []) +
+            (project.findProperty('renames') ? [project.findProperty('renames').toString()] : []) } as CommandLineArgumentProvider)
+}
+
+tasks.register('verify1201', JavaExec) {
+    dependsOn tasks.named('classes')
+    classpath = sourceSets.main.runtimeClasspath + project(':loader').sourceSets.main.runtimeClasspath
+    mainClass = 'org.kylepitcock.legacyconnector.loader.tools.Verify1201'
+    maxHeapSize = '3g'
+    argumentProviders.add({ [project.findProperty('verifyDir').toString(), (project.findProperty('verifyMax') ?: '40').toString()] } as CommandLineArgumentProvider)
+}
+
+// Offline compatibility check: ./gradlew checkLegacyMod -PlegacyJar=/path/to/mod.jar
+tasks.register('checkLegacyMod', JavaExec) {
+    dependsOn generateShimIndex
+    classpath = project(':loader').sourceSets.main.runtimeClasspath + sourceSets.main.runtimeClasspath
+    mainClass = 'org.kylepitcock.legacyconnector.loader.tools.CheckJar'
+    // -Pmappings125: the 1.2.5 to 1.4.7 table (:loader:genMappings125) is on the classpath (1.2.5 support is on by default; -Dlegacyconnector.mc125=false turns it off)
+    if (project.hasProperty('mappings125')) {
+        dependsOn ':loader:genMappings125'
+        classpath += files(project(':loader').layout.buildDirectory.dir('generated/mappings125'))
+    }
+    // -PcheckJson=<file> also writes a JSON record per jar (tools/compat/probe.py)
+    if (project.findProperty('checkJson')) systemProperty 'legacyconnector.check.json', project.findProperty('checkJson').toString()
+    // -PkeepDir=<dir> keeps the translated jars there (input of textureReport)
+    if (project.findProperty('keepDir')) systemProperty 'legacyconnector.check.keep', project.findProperty('keepDir').toString()
+    // -Pverify=false: skip the offline bytecode verification (BytecodeCheck, on by default); -PverifyFail=true: exit code 1 when it finds anything
+    if (project.findProperty('verify')) systemProperty 'legacyconnector.check.verify', project.findProperty('verify').toString()
+    if (project.findProperty('verifyFail')) systemProperty 'legacyconnector.check.verify.fail', project.findProperty('verifyFail').toString()
+    maxHeapSize = '3g'
+    // -Pbridges=false: check Waila/NEI/Baubles... jars as ordinary mods instead of relocating their API into the shim
+    if (project.findProperty('bridges')) systemProperty 'legacyconnector.check.bridges', project.findProperty('bridges').toString()
+    // -Pcoremods=true: run the set's coremod class transformers over every class (structural additions to other mods' classes)
+    if (project.findProperty('coremods')) {
+        systemProperty 'legacyconnector.check.coremods', project.findProperty('coremods').toString()
+        systemProperty 'legacyconnector.runtimeClasses', sourceSets.main.java.classesDirectory.get().asFile.absolutePath
+    }
+        // -Pmc125Unresolved=<file>: append the game members of 1.2.5 jars the join table could not name (diagnostics)
+    if (project.findProperty('mc125Unresolved')) systemProperty 'legacyconnector.mc125.unresolved', project.findProperty('mc125Unresolved').toString()
+    argumentProviders.add({ [shimIndexFile.get().asFile.absolutePath] + (project.findProperty('legacyJar') ?: '').toString().split(',').findAll { it } } as CommandLineArgumentProvider)
+}
+
+// Bytecode verification of class directories or jars (default: the layer's own classes): ./gradlew verifyClasses [-PverifyPath=dir,a.jar]
+tasks.register('verifyClasses', JavaExec) {
+    dependsOn tasks.named('classes')
+    classpath = project(':loader').sourceSets.main.runtimeClasspath + sourceSets.main.runtimeClasspath
+    mainClass = 'org.kylepitcock.legacyconnector.loader.tools.BytecodeCheck'
+    maxHeapSize = '3g'
+    argumentProviders.add({
+        (project.findProperty('verifyPath') ?: sourceSets.main.java.classesDirectory.get().asFile.absolutePath).toString().split(',').findAll { it }
+    } as CommandLineArgumentProvider)
+}
+
+// What legacy coremods do to Minecraft's own classes: ./gradlew probeCoremodHooks -PlegacyJar=a.jar,b.jar [-PvanillaJar=client-1.7.10.jar] [-PsrgZip=srg.zip]
+// (defaults: build/devtools/mcp/client1710.jar and srg1710.zip, fetched by tools/fetch_devtools.sh)
+tasks.register('probeCoremodHooks', JavaExec) {
+    dependsOn tasks.named('classes')
+    classpath = project(':loader').sourceSets.main.runtimeClasspath + sourceSets.main.runtimeClasspath
+    mainClass = 'org.kylepitcock.legacyconnector.loader.tools.CoremodHookProbe'
+    systemProperty 'legacyconnector.runtimeClasses', sourceSets.main.java.classesDirectory.get().asFile.absolutePath
+    // -Psites=true: one line per hook site instead of the instruction diff
+    if (project.findProperty('sites')) systemProperty 'legacyconnector.probe.sites', project.findProperty('sites').toString()
+    argumentProviders.add({
+        def mcp = rootProject.file('build/devtools/mcp')
+        [(project.findProperty('vanillaJar') ?: new File(mcp, 'client1710.jar')).toString(), (project.findProperty('srgZip') ?: new File(mcp, 'srg1710.zip')).toString(),
+         layout.buildDirectory.dir('coremod-probe').get().asFile.absolutePath] + (project.findProperty('legacyJar') ?: '').toString().split(',').findAll { it }
+    } as CommandLineArgumentProvider)
+}
+
+// Offline report of the texture modernizer: ./gradlew textureReport -PlegacyJar=a.jar,b.jar [-PmodernClient=1.21.1.jar] [-PsampleDir=dir]
+// prints which textures of each jar are old vanilla copies or backgrounds and writes before/after samples.
+tasks.register('textureReport', JavaExec) {
+    dependsOn tasks.named('classes')
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'org.kylepitcock.legacyconnector.core.pack.TextureModernizer'
+    argumentProviders.add({
+        def client = project.findProperty('modernClient') ?: "${System.getenv('APPDATA') ?: System.getProperty('user.home')}/.minecraft/versions/1.21.1/1.21.1.jar"
+        def samples = project.findProperty('sampleDir') ?: layout.buildDirectory.dir('texture-samples').get().asFile.absolutePath
+        [client.toString(), samples.toString()] + (project.findProperty('legacyJar') ?: '').toString().split(',').findAll { it }
+    } as CommandLineArgumentProvider)
+}
+
+// Offline checks that run shim code against vanilla registries only (no game, no mods loaded): src/devcheck.
+sourceSets {
+    devcheck {
+        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+        runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
+    }
+}
+// Thaumcraft 4's vanilla aspect keys vs the modern -> legacy item/block round trip, plus legacy numeric ids of all vanilla
+// content: ./gradlew checkVanillaAspects -PlegacyJar=/path/to/Thaumcraft-1.7.10-4.2.3.5.jar
+tasks.register('checkVanillaAspects', JavaExec) {
+    dependsOn tasks.named('devcheckClasses'), ':loader:extractMappings'
+    classpath = sourceSets.devcheck.runtimeClasspath
+    mainClass = 'org.kylepitcock.legacyconnector.devcheck.CheckVanillaAspects'
+    def fields = project(':loader').layout.buildDirectory.file('generated/mappings/legacyconnector/mappings/1.7.10/fields.csv')
+    argumentProviders.add({ [fields.get().asFile.absolutePath, (project.findProperty('legacyJar') ?: '').toString()] } as CommandLineArgumentProvider)
+}
+
+// Copies the fixture legacy mods into run/mods so `runServer` / `runClient` exercise the full pipeline.
+tasks.register('installTestMods', Copy) {
+    dependsOn ':testmods:assemble'
+    from project(':testmods').layout.buildDirectory.dir('libs')
+    include 'LegacyTest-*.jar'
+    into layout.projectDirectory.dir('run/mods')
+}
+
+// Include resources generated by data generators.
+sourceSets.main.resources { srcDir 'src/generated/resources' }
+
+var generateModMetadata = tasks.register("generateModMetadata", ProcessResources) {
+    var replaceProperties = [minecraft_version      : minecraft_version,
+                             minecraft_version_range: minecraft_version_range,
+                             neo_version            : neo_version,
+                             neo_version_range      : neo_version_range,
+                             loader_version_range   : loader_version_range,
+                             mod_id                 : mod_id,
+                             mod_name               : mod_name,
+                             mod_license            : mod_license,
+                             mod_version            : project.version.toString(),
+                             mod_authors            : mod_authors,
+                             mod_description        : mod_description]
+    inputs.properties replaceProperties
+    expand replaceProperties
+    from "src/main/templates"
+    into "build/generated/sources/modMetadata"
+}
+sourceSets.main.resources.srcDir generateModMetadata
+neoForge.ideSyncTask generateModMetadata
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+// The bundled legacy-era libraries plus an index.txt listing them: embedded in the distributable jar under META-INF/legacyconnector/libs
+// and read from here with -PembeddedLibs (the loader's -Dlegacyconnector.libsDir).
+def syncLegacyLibs = tasks.register('syncLegacyLibs', Sync) {
+    from(configurations.legacyLibs)
+    into layout.buildDirectory.dir('legacy-libs')
+    doLast {
+        def names = destinationDir.listFiles().findAll { it.name.endsWith('.jar') }*.name.sort()
+        new File(destinationDir, 'index.txt').text = names.join('\n') + '\n'
+    }
+}
+tasks.matching { it.name.startsWith('run') || (it.name.startsWith('prepare') && it.name.endsWith('Run')) }.configureEach {
+    if (project.hasProperty('embeddedLibs')) dependsOn syncLegacyLibs
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Distribution: ONE jar for players. It is the loader (an FML service, picked up from the mods folder) with
+// the runtime mod embedded; the loader extracts and registers the runtime mod at discovery time.
+// ---------------------------------------------------------------------------------------------------------
+// The plain runtime jar is only an input of the bundle: dropped into a mods folder alone it has no loader, so NeoForge rejects every
+// legacy mod as built for an old Minecraft. A distinct classifier keeps it from being mistaken for the distributable.
+tasks.named('jar') { archiveClassifier = 'runtime-only' }
+
+tasks.register('bundleJar', Jar) {
+    group = 'build'
+    description = 'Builds the single distributable jar (loader service + embedded runtime mod).'
+    archiveBaseName = 'legacyconnector'
+    archiveVersion = project.version
+    archiveClassifier = ''
+    destinationDirectory = layout.buildDirectory.dir('dist')
+    def loaderJar = project(':loader').tasks.named('jar')
+    def runtimeJar = tasks.named('jar')
+    dependsOn loaderJar, runtimeJar, syncLegacyLibs
+    from(layout.buildDirectory.dir('legacy-libs')) {
+        into 'META-INF/legacyconnector/libs'
+    }
+    from({ zipTree(loaderJar.get().archiveFile) }) {
+        exclude 'META-INF/MANIFEST.MF'
+    }
+    from(runtimeJar) {
+        into 'META-INF/legacyconnector'
+        rename { 'legacyconnector-runtime.jar' }
+    }
+    manifest {
+        attributes(
+                'Automatic-Module-Name': 'legacyconnector.loader',
+                'Implementation-Title': 'MC Compatibility',
+                'Implementation-Version': project.version
+        )
+    }
+}
+tasks.named('assemble') { dependsOn 'bundleJar' }
+
+// The bundle carries the 1.2.5 name table (the experimental toggle experimental.minecraft125 needs it) or the build logged the warning that it does not
+// (offline / maven.ornithemc.net down); -PnoMappings125 opts out on purpose. A silent bundle without the table fails here.
+tasks.register('verifyBundle125') {
+    group = 'verification'
+    description = 'Asserts that bundleJar contains legacyconnector/mappings/1.2.5/notch-to-147.tsv or logged the missing-table warning.'
+    mustRunAfter 'bundleJar'
+    doLast {
+        def jarFile = tasks.named('bundleJar').get().archiveFile.get().asFile
+        boolean has = false
+        new java.util.zip.ZipFile(jarFile).withCloseable { z -> has = z.getEntry('legacyconnector/mappings/1.2.5/notch-to-147.tsv') != null }
+        boolean requested = project.hasProperty('mappings125') || gradle.startParameter.taskNames.any { it.endsWith('bundleJar') || it.endsWith('installBundle') }
+        if (has) {
+            println "bundleJar carries the 1.2.5 name table (${jarFile.name}: ${jarFile.length()} bytes)"
+        } else if (project.hasProperty('noMappings125')) {
+            println 'bundleJar has no 1.2.5 name table (opted out with -PnoMappings125)'
+        } else if (!requested) {
+            println 'bundleJar built as a dependency of another task: no 1.2.5 name table requested'
+        } else if (rootProject.ext.has('mc125Warned') && rootProject.ext.mc125Warned) {
+            println 'bundleJar has no 1.2.5 name table (warning logged above)'
+        } else {
+            throw new GradleException('bundleJar has no 1.2.5 name table and no warning was logged')
+        }
+    }
+}
+tasks.named('bundleJar') { finalizedBy 'verifyBundle125' }
+
+// ./gradlew installBundle -PmodsDir=<instance>/mods : builds the distributable jar and replaces any older Legacy Connector jar in that folder.
+tasks.register('installBundle', Copy) {
+    group = 'build'
+    description = 'Builds the bundled jar and copies it into the mods folder given by -PmodsDir.'
+    dependsOn 'bundleJar'
+    from(tasks.named('bundleJar'))
+    doFirst {
+        def dir = findProperty('modsDir')
+        if (!dir) throw new GradleException('Pass the target mods folder: -PmodsDir=/path/to/instance/mods')
+        fileTree(dir: dir, include: 'legacyconnector-*.jar').each { it.delete() }
+        destinationDir = file(dir)
+    }
+    destinationDir = layout.buildDirectory.dir('installBundle-unset').get().asFile
+}
+
+idea {
+    module {
+        downloadSources = true
+        downloadJavadoc = true
+    }
+}
+
+// Legacy mods were compiled with FML access transformers applied to Minecraft; the shim mirrors that by making its
+// classes and members public and non-final after compilation (see ShimAccessWidener).
+tasks.named('compileJava', JavaCompile) {
+    dependsOn ':loader:classes'
+    // The widener rewrites the compiled classes in place; an incremental compile would read them back (widened) as sources' dependencies.
+    options.incremental = false
+    def loaderClasspath = project(':loader').sourceSets.main.runtimeClasspath
+    doLast {
+        project.javaexec {
+            executable = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }.get().executablePath.asFile.absolutePath
+            classpath = loaderClasspath
+            mainClass = 'org.kylepitcock.legacyconnector.loader.shim.ShimAccessWidener'
+            args destinationDirectory.get().asFile.absolutePath
+        }
+    }
+}

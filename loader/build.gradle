@@ -1,0 +1,1348 @@
+plugins {
+    id 'java-library'
+}
+
+// The loader runs on FML's SERVICE module layer, before Minecraft classes exist.
+// It may only depend on FML / modlauncher / ASM / Gson / SLF4J, all of which NeoForge ships.
+group = mod_group_id
+version = rootProject.version
+base.archivesName = 'legacyconnector-loader'
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+// Loader helper processes and test workers must use the same Java 21 toolchain as the compiled classes,
+// even when IntelliJ starts the Gradle daemon on Java 17.
+tasks.withType(JavaExec).configureEach {
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+}
+tasks.withType(Test).configureEach {
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+}
+
+repositories {
+    mavenCentral()
+    maven { url = 'https://maven.neoforged.net/releases' }
+}
+
+configurations {
+    forge1710
+    forge164
+    forge152
+    forge147
+    mcp1710
+    mcp1122
+    mcpconfig1201
+    mcpconfig1192
+    mcpconfig1182
+    mcpconfig1165
+    intermediary1201
+    intermediary1211
+    betaIntermediary
+    betaBiny
+    // Minecraft 1.2.5 / 1.4.7 names (Ornithe Calamus + Feather, CC0), resolved only by the opt-in :loader:genMappings125
+    mc125CalamusClient
+    mc125FeatherClient
+    mc125CalamusServer
+    mc125FeatherServer
+    mc147Calamus
+    mc147Feather
+}
+
+dependencies {
+    compileOnly("net.neoforged.fancymodloader:loader:4.0.45") { transitive = false }
+    compileOnly("cpw.mods:securejarhandler:3.0.8") { transitive = false }
+    compileOnly("cpw.mods:modlauncher:11.0.5") { transitive = false }
+    compileOnly "org.slf4j:slf4j-api:2.0.9"
+    compileOnly "com.google.code.gson:gson:2.10.1"
+    compileOnly "org.jetbrains:annotations:24.1.0"
+    api "org.ow2.asm:asm:${asm_version}"
+    api "org.ow2.asm:asm-commons:${asm_version}"
+    api "org.ow2.asm:asm-tree:${asm_version}"
+    api "org.ow2.asm:asm-analysis:${asm_version}"
+
+    // 1.7.10: the names Forge itself shipped (setBlockName, registerBlockIcons, ...) are what mod authors
+    // actually wrote against; MCP stable_12 fills ids Forge's table lacks.
+    forge1710 "net.minecraftforge:forge:${forge_1_7_10}:userdev@jar"
+    // 1.6.4: the MCP names of Forge 9.11.1.1345 (fml/conf of the source zip); there is no separate MCP export
+    forge164 "net.minecraftforge:forge:${forge_1_6_4}:src@zip"
+    // 1.5.2: the MCP 7.51 names of Forge 7.8.1.738 (fml/conf of the source zip)
+    forge152 "net.minecraftforge:forge:${forge_1_5_2}:src@zip"
+    // 1.4.7: the MCP 6.x names of Forge 6.6.2.534 (fml/conf of the source zip)
+    forge147 "net.minecraftforge:forge:${forge_1_4_7}:src@zip"
+    mcp1710 "de.oceanlabs.mcp:mcp_stable:${mcp_1_7_10}@zip"
+    mcp1122 "de.oceanlabs.mcp:mcp_stable:${mcp_1_12_2}@zip"
+    // Forge 1.20.1 mods are SRG-named; the SRG -> Mojang table is chained from MCPConfig and Mojang's mappings at build time (never committed)
+    mcpconfig1201 "de.oceanlabs.mcp:mcp_config:1.20.1-20230612.114412@zip"
+    // EXPERIMENTAL (scoping of 1.19.2, docs/wiki/Legacy-1.19.2-Estimate.md): only declared with -Pexperimental.mc1192=true
+    if (project.findProperty('experimental.mc1192')) mcpconfig1192 "de.oceanlabs.mcp:mcp_config:1.19.2-20220805.130853@zip"
+    // EXPERIMENTAL (scoping of 1.18.2 and 1.16.5, docs/wiki/Legacy-1.18.2-Estimate.md, Legacy-1.16.5-Estimate.md): only declared with -Pexperimental.mc1182=true / -Pexperimental.mc1165=true
+    if (project.findProperty('experimental.mc1182')) mcpconfig1182 "de.oceanlabs.mcp:mcp_config:1.18.2-20220404.173914@zip"
+    if (project.findProperty('experimental.mc1165')) mcpconfig1165 "de.oceanlabs.mcp:mcp_config:1.16.5-20210115.111550@zip"
+    // Versioned Fabric Intermediary maps provide stable candidate class/member IDs across Minecraft releases.
+    // The bridge audit consumes only the Tiny mappings locally; it does not emit or package runtime mappings.
+    intermediary1201("net.fabricmc:intermediary:1.20.1") { transitive = false }
+    intermediary1211("net.fabricmc:intermediary:1.21.1") { transitive = false }
+    // Beta 1.7.3 mods use the obfuscated names: Babric intermediary (official client/server -> intermediary) chained with
+    // biny (intermediary -> named), both CC0, into one table at build time (BetaMappings; never committed)
+    betaIntermediary "babric:intermediary:${beta_intermediary}:v2@jar"
+    betaBiny "net.glasslauncher:biny:${beta_biny}:v2@jar"
+    mc125CalamusClient 'net.ornithemc:calamus-intermediary:1.2.5-client:v2@jar'
+    mc125FeatherClient 'net.ornithemc:feather:1.2.5-client+build.26:v2@jar'
+    mc125CalamusServer 'net.ornithemc:calamus-intermediary:1.2.5-server:v2@jar'
+    mc125FeatherServer 'net.ornithemc:feather:1.2.5-server+build.26:v2@jar'
+    mc147Calamus 'net.ornithemc:calamus-intermediary:1.4.7:v2@jar'
+    mc147Feather 'net.ornithemc:feather:1.4.7+build.31:v2@jar'
+
+    testImplementation platform('org.junit:junit-bom:5.10.2')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    testImplementation "org.ow2.asm:asm-util:${asm_version}"
+    testImplementation "com.google.code.gson:gson:2.10.1"
+    testImplementation "org.slf4j:slf4j-api:2.0.9"
+    testRuntimeOnly "org.slf4j:slf4j-simple:2.0.9"
+    // The opt-in original-coremod fixture runs with the logging and utility APIs provided by the real game.
+    testRuntimeOnly "org.apache.logging.log4j:log4j-api:2.22.1"
+    testRuntimeOnly "com.google.guava:guava:33.0.0-jre"
+    testRuntimeOnly "it.unimi.dsi:fastutil:8.5.12"
+    testRuntimeOnly "org.apache.commons:commons-lang3:3.14.0"
+}
+
+// The loader implementation is linked against FML's service-layer SPI via compileOnly.
+// Tests that reference LegacyModLocator (including its inherited interfaces) need those
+// same compile-time APIs available both to javac and to the test JVM.
+sourceSets.test.compileClasspath += sourceSets.main.compileClasspath
+sourceSets.test.runtimeClasspath += sourceSets.main.compileClasspath
+
+repositories {
+    maven {
+        url = 'https://maven.fabricmc.net/'
+        metadataSources { mavenPom(); artifact() }
+        content { includeModule 'net.fabricmc', 'intermediary' }
+    }
+    maven {
+        url = 'https://maven.glass-launcher.net/babric'
+        metadataSources { mavenPom(); artifact() }
+        content { includeModule 'babric', 'intermediary' }
+    }
+    maven {
+        url = 'https://maven.glass-launcher.net/releases'
+        metadataSources { mavenPom(); artifact() }
+        content { includeModule 'net.glasslauncher', 'biny' }
+    }
+    maven {
+        url = 'https://maven.ornithemc.net/releases'
+        metadataSources { mavenPom(); artifact() }
+        content { includeGroup 'net.ornithemc' }
+    }
+    maven {
+        url = 'https://maven.minecraftforge.net'
+        metadataSources { mavenPom(); artifact() } // ancient Forge artifacts have no POM
+        content {
+            includeGroup 'de.oceanlabs.mcp'
+            includeModule 'net.minecraftforge', 'forge'
+        }
+    }
+}
+
+// SRG -> MCP name tables. Legacy mod jars are reobfuscated to SRG names (func_1234_a / field_1234_a);
+// the shim API is written with readable MCP names, so the transformer renames members on the fly.
+def extractMappings = tasks.register('extractMappings', Sync) {
+    into layout.buildDirectory.dir('generated/mappings')
+    [('1.7.10'): configurations.mcp1710, ('1.12.2'): configurations.mcp1122].each { ver, conf ->
+        from({ zipTree(conf.singleFile) }) {
+            include 'methods.csv', 'fields.csv'
+            into "legacyconnector/mappings/${ver}"
+            // For 1.7.10 the MCP export is only the fallback table.
+            if (ver == '1.7.10') rename { "fallback-${it}" }
+        }
+    }
+    from({ zipTree(configurations.forge1710.singleFile) }) {
+        include 'conf/methods.csv', 'conf/fields.csv'
+        eachFile { it.path = "legacyconnector/mappings/1.7.10/${it.name}" }
+        includeEmptyDirs = false
+    }
+    from({ zipTree(configurations.forge164.singleFile) }) {
+        include 'forge/fml/conf/methods.csv', 'forge/fml/conf/fields.csv'
+        eachFile { it.path = "legacyconnector/mappings/1.6.4/${it.name}" }
+        includeEmptyDirs = false
+    }
+    from({ zipTree(configurations.forge152.singleFile) }) {
+        include 'forge/fml/conf/methods.csv', 'forge/fml/conf/fields.csv'
+        eachFile { it.path = "legacyconnector/mappings/1.5.2/${it.name}" }
+        includeEmptyDirs = false
+    }
+    from({ zipTree(configurations.forge147.singleFile) }) {
+        include 'forge/fml/conf/methods.csv', 'forge/fml/conf/fields.csv'
+        eachFile { it.path = "legacyconnector/mappings/1.4.7/${it.name}" }
+        includeEmptyDirs = false
+    }
+}
+sourceSets.main.resources.srcDir extractMappings
+
+// SRG -> Mojang source edge for 1.20.1. Verify the exact source bytes before generating the member-name table.
+def mojang1201Url = 'https://piston-data.mojang.com/v1/objects/6c48521eed01fe2e8ecdadbd5ae348415f3c47da/client.txt'
+def mojang1201ExpectedSha1 = '6c48521eed01fe2e8ecdadbd5ae348415f3c47da'
+def mojang1201 = layout.buildDirectory.file('mojang-mappings/1.20.1-client.txt')
+def fetchMojang1201 = tasks.register('fetchMojangMappings1201') {
+    outputs.file(mojang1201)
+    doLast {
+        def out = mojang1201.get().asFile
+        out.parentFile.mkdirs()
+        new URL(mojang1201Url).withInputStream { input ->
+            out.withOutputStream { output -> output << input }
+        }
+    }
+}
+
+def joinedTsrg1201 = layout.buildDirectory.file('tmp/mcpconfig1201/joined.tsrg')
+def extractMcpConfigJoinedTsrg1201 = tasks.register('extractMcpConfigJoinedTsrg1201') {
+    inputs.files(configurations.mcpconfig1201)
+    outputs.file(joinedTsrg1201)
+    doLast {
+        def archiveFile = configurations.mcpconfig1201.singleFile
+        def outputFile = joinedTsrg1201.get().asFile
+        outputFile.parentFile.mkdirs()
+        def maximumBytes = 256L * 1024 * 1024
+        new java.util.zip.ZipFile(archiveFile).withCloseable { archive ->
+            def entry = archive.getEntry('config/joined.tsrg')
+            if (entry == null || entry.directory) {
+                throw new GradleException('Pinned MCPConfig archive does not contain config/joined.tsrg.')
+            }
+            if (entry.size > maximumBytes) {
+                throw new GradleException('MCPConfig config/joined.tsrg exceeds the 256 MiB extraction limit.')
+            }
+            archive.getInputStream(entry).withCloseable { input ->
+                outputFile.withOutputStream { output ->
+                    byte[] buffer = new byte[64 * 1024]
+                    long totalBytes = 0L
+                    int count
+                    while ((count = input.read(buffer)) != -1) {
+                        totalBytes += count
+                        if (totalBytes > maximumBytes) {
+                            throw new GradleException('MCPConfig config/joined.tsrg exceeded the 256 MiB extraction limit while reading.')
+                        }
+                        output.write(buffer, 0, count)
+                    }
+                }
+            }
+        }
+    }
+}
+
+def mappingFileSha = { File file, String algorithm ->
+    def digest = java.security.MessageDigest.getInstance(algorithm)
+    file.withInputStream { input ->
+        byte[] buffer = new byte[64 * 1024]
+        int count
+        while ((count = input.read(buffer)) != -1) {
+            digest.update(buffer, 0, count)
+        }
+    }
+    digest.digest().collect { String.format('%02x', it & 0xff) }.join()
+}
+
+def sourceMappingInputsReport = layout.buildDirectory.file('reports/mappings/1.20.1/source-input-provenance.json')
+def verifySrgMojangInputs1201 = tasks.register('verifySrgMojangInputs1201') {
+    group = 'verification'
+    description = 'Verifies and fingerprints the exact MCPConfig and Mojang 1.20.1 source mapping inputs.'
+    dependsOn fetchMojang1201, extractMcpConfigJoinedTsrg1201
+    inputs.files(configurations.mcpconfig1201)
+    inputs.file(mojang1201)
+    inputs.file(joinedTsrg1201)
+    outputs.file(sourceMappingInputsReport)
+    doLast {
+        def mcpArchive = configurations.mcpconfig1201.singleFile
+        def joined = joinedTsrg1201.get().asFile
+        def mojang = mojang1201.get().asFile
+        def header = joined.withReader('UTF-8') { reader -> reader.readLine() }
+        if (header == null || !header.startsWith('tsrg2 ')) {
+            throw new GradleException('MCPConfig joined.tsrg does not have the expected TSRG2 header.')
+        }
+
+        def actualMojangSha1 = mappingFileSha(mojang, 'SHA-1')
+        if (!actualMojangSha1.equalsIgnoreCase(mojang1201ExpectedSha1)) {
+            throw new GradleException('Mojang 1.20.1 client mappings SHA-1 mismatch: expected '
+                    + mojang1201ExpectedSha1 + ', got ' + actualMojangSha1)
+        }
+
+        def manifest = [
+                schemaVersion: 1,
+                source: [
+                        minecraftVersion: '1.20.1',
+                        fromNamespace: 'minecraft:forge-srg@1.20.1',
+                        toNamespace: 'minecraft:official-mojang@1.20.1'
+                ],
+                sourceEdge: [
+                        edgeId: 'forge-srg-to-official-mojang-members-1201',
+                        from: 'minecraft:forge-srg@1.20.1',
+                        to: 'minecraft:official-mojang@1.20.1',
+                        direction: 'FORWARD',
+                        sourceMinecraftVersion: '1.20.1',
+                        targetMinecraftVersion: '1.20.1',
+                        symbolScope: ['method-names', 'field-names'],
+                        status: 'PARTIAL',
+                        reason: 'The output omits class-name and descriptor-type mappings; this is not a complete selector mapping edge.'
+                ],
+                artifacts: [
+                        [
+                                artifactId: 'mcpconfig-1201',
+                                provider: 'MCPConfig',
+                                version: '1.20.1-20230612.114412',
+                                coordinate: 'de.oceanlabs.mcp:mcp_config:1.20.1-20230612.114412@zip',
+                                fileName: mcpArchive.name,
+                                sizeBytes: mcpArchive.length(),
+                                sha256: mappingFileSha(mcpArchive, 'SHA-256')
+                        ],
+                        [
+                                artifactId: 'mcpconfig-joined-tsrg-1201',
+                                provider: 'MCPConfig',
+                                version: '1.20.1-20230612.114412',
+                                archiveEntry: 'config/joined.tsrg',
+                                format: 'tsrg2',
+                                header: header,
+                                sizeBytes: joined.length(),
+                                sha256: mappingFileSha(joined, 'SHA-256')
+                        ],
+                        [
+                                artifactId: 'mojang-client-mappings-1201',
+                                provider: 'Mojang',
+                                version: '1.20.1',
+                                format: 'proguard',
+                                url: mojang1201Url,
+                                expectedSha1: mojang1201ExpectedSha1,
+                                actualSha1: actualMojangSha1,
+                                sha1Verified: true,
+                                sizeBytes: mojang.length(),
+                                sha256: mappingFileSha(mojang, 'SHA-256')
+                        ]
+                ],
+                generator: [
+                        className: 'org.kylepitcock.legacyconnector.loader.mapping.SrgMojangTable',
+                        methodJoinKey: 'obfuscated owner + obfuscated member name + full JVM descriptor',
+                        fieldJoinKey: 'obfuscated owner + obfuscated member name',
+                        outputContract: 'SRG member id -> Mojang member name only; no class-name or descriptor-type mappings'
+                ],
+                licensing: [
+                        reviewStatus: 'NOT_REVIEWED_BY_THIS_BUILD_TASK',
+                        note: 'Build-local provenance only. Raw Mojang mappings remain uncommitted; redistribution review is separate.'
+                ]
+        ]
+        def report = sourceMappingInputsReport.get().asFile
+        report.parentFile.mkdirs()
+        report.setText(groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(manifest)) + System.lineSeparator(), 'UTF-8')
+
+        println 'Mojang 1.20.1 client mapping SHA-1 verified: ' + actualMojangSha1
+        println 'MCPConfig ZIP SHA-256: ' + manifest.artifacts[0].sha256
+        println 'MCPConfig joined.tsrg SHA-256: ' + manifest.artifacts[1].sha256
+        println 'Mojang client.txt SHA-256: ' + manifest.artifacts[2].sha256
+    }
+}
+
+def srgMojangDir = layout.buildDirectory.dir('generated/srg-mojang')
+def srgMojangTsv = srgMojangDir.map { it.file('legacyconnector/mappings/1.20.1/srg-mojang.tsv') }
+def srgMojangCoverage = layout.buildDirectory.file('reports/mappings/1.20.1/srg-mojang-coverage.properties')
+def srgMojangProvenance = layout.buildDirectory.file('reports/mappings/1.20.1/srg-mojang-provenance.json')
+
+def genSrgMojang = tasks.register('genSrgMojang1201', JavaExec) {
+    dependsOn verifySrgMojangInputs1201, tasks.named('classes')
+    inputs.files(configurations.mcpconfig1201)
+    inputs.file(joinedTsrg1201)
+    inputs.file(mojang1201)
+    outputs.dir(srgMojangDir)
+    outputs.file(srgMojangCoverage)
+    classpath = sourceSets.main.output
+    mainClass = 'org.kylepitcock.legacyconnector.loader.mapping.SrgMojangTable'
+    argumentProviders.add({
+        [
+                joinedTsrg1201.get().asFile.absolutePath,
+                mojang1201.get().asFile.absolutePath,
+                srgMojangTsv.get().asFile.absolutePath,
+                srgMojangCoverage.get().asFile.absolutePath
+        ]
+    } as CommandLineArgumentProvider)
+}
+
+def recordSrgMojangProvenance1201 = tasks.register('recordSrgMojangProvenance1201') {
+    group = 'verification'
+    description = 'Records SHA-256 fingerprints and measured coverage for the generated 1.20.1 SRG-to-Mojang table.'
+    dependsOn genSrgMojang
+    inputs.file(sourceMappingInputsReport)
+    inputs.file(srgMojangTsv)
+    inputs.file(srgMojangCoverage)
+    outputs.file(srgMojangProvenance)
+    doLast {
+        def manifest = new groovy.json.JsonSlurper().parse(sourceMappingInputsReport.get().asFile)
+        def properties = new Properties()
+        srgMojangCoverage.get().asFile.withInputStream { input -> properties.load(input) }
+        def coverageKeys = [
+                'mojangClassRows', 'mojangMethodRows', 'mojangFieldRows',
+                'joinedClassRows', 'joinedMethodRows', 'joinedFieldRows',
+                'matchedMethods', 'matchedFields', 'unmatchedMethods', 'unmatchedFields',
+                'duplicateMemberKeys', 'duplicateSrgIds', 'outputRows'
+        ]
+        def coverage = [:]
+        coverageKeys.each { key ->
+            if (!properties.containsKey(key)) {
+                throw new GradleException('SRG-to-Mojang coverage report is missing ' + key)
+            }
+            coverage[key] = properties.getProperty(key).toInteger()
+        }
+        def tableFile = srgMojangTsv.get().asFile
+        def rowCount = tableFile.readLines('UTF-8').size()
+        if (rowCount != coverage.outputRows) {
+            throw new GradleException('Generated SRG-to-Mojang TSV row count does not match the coverage report.')
+        }
+        manifest.generatedTable = [
+                fileName: 'srg-mojang.tsv',
+                sizeBytes: tableFile.length(),
+                sha256: mappingFileSha(tableFile, 'SHA-256'),
+                rowCount: rowCount,
+                coverage: coverage
+        ]
+        def report = srgMojangProvenance.get().asFile
+        report.parentFile.mkdirs()
+        report.setText(groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(manifest)) + System.lineSeparator(), 'UTF-8')
+        println 'Generated SRG -> Mojang TSV SHA-256: ' + manifest.generatedTable.sha256
+        println 'Build-local provenance report: ' + report
+    }
+}
+
+tasks.named('jar') { dependsOn genSrgMojang; from(srgMojangDir) }
+// offline tools (checkLegacyMod, gap1201) run from the class directories: give them the generated table too
+sourceSets.main.runtimeClasspath += files(srgMojangDir).builtBy(genSrgMojang)
+
+// EXPERIMENTAL, opt-in (-Pexperimental.mc1192=true): the SRG -> Mojang member table of Minecraft 1.19.2, the same chain as 1.20.1 above, parameterised by version.
+// Nothing is fetched or registered without the property; the table is build-local (build/generated/srg-mojang-1192) and is not added to the loader jar.
+// ./gradlew :loader:genSrgMojang1192 -Pexperimental.mc1192=true   (inputs: MCPConfig 1.19.2-20220805.130853, Mojang client.txt checked by SHA-1; SHA-256 fingerprints in build/reports/mappings/1.19.2/)
+def srgMojangTables = { String ver, String shortVer, org.gradle.api.artifacts.Configuration mcpConfiguration, String mojangUrl, String mojangSha1 ->
+    def mojangFile = layout.buildDirectory.file("mojang-mappings/${ver}-client.txt")
+    def joined = layout.buildDirectory.file("tmp/mcpconfig${shortVer}/joined.tsrg")
+    def outDir = layout.buildDirectory.dir("generated/srg-mojang-${shortVer}")
+    def tsv = outDir.map { it.file("legacyconnector/mappings/${ver}/srg-mojang.tsv") }
+    def coverage = layout.buildDirectory.file("reports/mappings/${ver}/srg-mojang-coverage.properties")
+    def provenance = layout.buildDirectory.file("reports/mappings/${ver}/srg-mojang-provenance.json")
+    def fetch = tasks.register("fetchMojangMappings${shortVer}") {
+        outputs.file(mojangFile)
+        doLast {
+            def out = mojangFile.get().asFile
+            out.parentFile.mkdirs()
+            new URL(mojangUrl).withInputStream { input -> out.withOutputStream { output -> output << input } }
+        }
+    }
+    def extract = tasks.register("extractMcpConfigJoinedTsrg${shortVer}") {
+        inputs.files(mcpConfiguration)
+        outputs.file(joined)
+        doLast {
+            def outputFile = joined.get().asFile
+            outputFile.parentFile.mkdirs()
+            new java.util.zip.ZipFile(mcpConfiguration.singleFile).withCloseable { archive ->
+                def entry = archive.getEntry('config/joined.tsrg')
+                if (entry == null || entry.directory) throw new GradleException('Pinned MCPConfig archive does not contain config/joined.tsrg.')
+                if (entry.size > 256L * 1024 * 1024) throw new GradleException('MCPConfig config/joined.tsrg exceeds the 256 MiB extraction limit.')
+                archive.getInputStream(entry).withCloseable { input -> outputFile.withOutputStream { output -> output << input } }
+            }
+        }
+    }
+    def verify = tasks.register("verifySrgMojangInputs${shortVer}") {
+        dependsOn fetch, extract
+        inputs.file(mojangFile)
+        inputs.file(joined)
+        doLast {
+            def sha1 = mappingFileSha(mojangFile.get().asFile, 'SHA-1')
+            if (!sha1.equalsIgnoreCase(mojangSha1)) throw new GradleException("Mojang ${ver} client mappings SHA-1 mismatch: expected ${mojangSha1}, got ${sha1}")
+            def header = joined.get().asFile.withReader('UTF-8') { it.readLine() }
+            if (header == null || !(header.startsWith('tsrg2 ') || (ver == '1.16.5' && header.split(' ').length == 2))) throw new GradleException('MCPConfig joined.tsrg does not have the expected TSRG2 header.')
+            println "Mojang ${ver} client mapping SHA-1 verified: ${sha1}"
+        }
+    }
+    def gen = tasks.register("genSrgMojang${shortVer}", JavaExec) {
+        dependsOn verify, tasks.named('classes')
+        inputs.file(joined)
+        inputs.file(mojangFile)
+        outputs.dir(outDir)
+        outputs.file(coverage)
+        classpath = sourceSets.main.output
+        mainClass = 'org.kylepitcock.legacyconnector.loader.mapping.SrgMojangTable'
+        // 1.16.5 (tsrg1, MCP class names): the fifth argument also writes the MCP -> Mojang class rows (mc-classes.tsv next to the table)
+        argumentProviders.add({ [joined.get().asFile.absolutePath, mojangFile.get().asFile.absolutePath, tsv.get().asFile.absolutePath, coverage.get().asFile.absolutePath, outDir.get().file("legacyconnector/mappings/${ver}/mc-classes.tsv").asFile.absolutePath] } as CommandLineArgumentProvider)
+        doLast {
+            def manifest = [minecraftVersion: ver, mcpconfig: [file: mcpConfiguration.singleFile.name, sha256: mappingFileSha(mcpConfiguration.singleFile, 'SHA-256'), joinedTsrgSha256: mappingFileSha(joined.get().asFile, 'SHA-256')],
+                            mojangClientTxt: [url: mojangUrl, sha1: mojangSha1, sha256: mappingFileSha(mojangFile.get().asFile, 'SHA-256')],
+                            generatedTable: [sha256: mappingFileSha(tsv.get().asFile, 'SHA-256'), rows: tsv.get().asFile.readLines('UTF-8').size()],
+                            licensing: 'Build-local only; raw Mojang mappings are never committed or redistributed.']
+            def report = provenance.get().asFile
+            report.parentFile.mkdirs()
+            report.setText(groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(manifest)) + System.lineSeparator(), 'UTF-8')
+        }
+    }
+    return gen
+}
+if (project.findProperty('experimental.mc1192')) {
+    def gen1192 = srgMojangTables('1.19.2', '1192', configurations.mcpconfig1192,
+            'https://piston-data.mojang.com/v1/objects/8e8c9be5dc27802caba47053d4fdea328f7f89bd/client.txt', '8e8c9be5dc27802caba47053d4fdea328f7f89bd')
+    sourceSets.main.runtimeClasspath += files(layout.buildDirectory.dir('generated/srg-mojang-1192')).builtBy(gen1192)
+}
+// EXPERIMENTAL scoping tables of 1.18.2 (Forge 40) and 1.16.5 (Forge 36), same opt-in rule:
+// ./gradlew :loader:genSrgMojang1182 -Pexperimental.mc1182=true ; ./gradlew :loader:genSrgMojang1165 -Pexperimental.mc1165=true
+// 1.16.5 has a tsrg1 joined file, func_/field_ ids and MCP class names: the MCP -> Mojang class rows also land in mc-classes.tsv next to the table.
+if (project.findProperty('experimental.mc1182')) {
+    srgMojangTables('1.18.2', '1182', configurations.mcpconfig1182,
+            'https://piston-data.mojang.com/v1/objects/a661c6a55a0600bd391bdbbd6827654c05b2109c/client.txt', 'a661c6a55a0600bd391bdbbd6827654c05b2109c')
+}
+if (project.findProperty('experimental.mc1165')) {
+    srgMojangTables('1.16.5', '1165', configurations.mcpconfig1165,
+            'https://piston-data.mojang.com/v1/objects/374c6b789574afbdc901371207155661e0509e17/client.txt', '374c6b789574afbdc901371207155661e0509e17')
+}
+
+// Fabric Intermediary bridge audit for Minecraft 1.20.1 -> 1.21.1.
+// The input jars and extracted Tiny mappings stay in build/tmp and are never added to the loader jar.
+def fabricIntermediary1201Tiny = layout.buildDirectory.file('tmp/fabric-intermediary/1.20.1/mappings.tiny')
+def fabricIntermediary1211Tiny = layout.buildDirectory.file('tmp/fabric-intermediary/1.21.1/mappings.tiny')
+
+def extractFabricIntermediary1201 = tasks.register('extractFabricIntermediary1201') {
+    inputs.files(configurations.intermediary1201)
+    outputs.file(fabricIntermediary1201Tiny)
+    doLast {
+        def archiveFile = configurations.intermediary1201.singleFile
+        def outputFile = fabricIntermediary1201Tiny.get().asFile
+        outputFile.parentFile.mkdirs()
+        def maximumBytes = 32L * 1024 * 1024
+        new java.util.zip.ZipFile(archiveFile).withCloseable { archive ->
+            def entry = archive.getEntry('mappings/mappings.tiny')
+            if (entry == null || entry.directory) {
+                throw new GradleException('Fabric Intermediary 1.20.1 archive does not contain mappings/mappings.tiny.')
+            }
+            if (entry.size > maximumBytes) {
+                throw new GradleException('Fabric Intermediary 1.20.1 Tiny mapping exceeds the 32 MiB extraction limit.')
+            }
+            archive.getInputStream(entry).withCloseable { input ->
+                outputFile.withOutputStream { output ->
+                    byte[] buffer = new byte[64 * 1024]
+                    long totalBytes = 0L
+                    int count
+                    while ((count = input.read(buffer)) != -1) {
+                        totalBytes += count
+                        if (totalBytes > maximumBytes) {
+                            throw new GradleException('Fabric Intermediary 1.20.1 Tiny mapping exceeded the 32 MiB extraction limit while reading.')
+                        }
+                        output.write(buffer, 0, count)
+                    }
+                }
+            }
+        }
+    }
+}
+
+def extractFabricIntermediary1211 = tasks.register('extractFabricIntermediary1211') {
+    inputs.files(configurations.intermediary1211)
+    outputs.file(fabricIntermediary1211Tiny)
+    doLast {
+        def archiveFile = configurations.intermediary1211.singleFile
+        def outputFile = fabricIntermediary1211Tiny.get().asFile
+        outputFile.parentFile.mkdirs()
+        def maximumBytes = 32L * 1024 * 1024
+        new java.util.zip.ZipFile(archiveFile).withCloseable { archive ->
+            def entry = archive.getEntry('mappings/mappings.tiny')
+            if (entry == null || entry.directory) {
+                throw new GradleException('Fabric Intermediary 1.21.1 archive does not contain mappings/mappings.tiny.')
+            }
+            if (entry.size > maximumBytes) {
+                throw new GradleException('Fabric Intermediary 1.21.1 Tiny mapping exceeds the 32 MiB extraction limit.')
+            }
+            archive.getInputStream(entry).withCloseable { input ->
+                outputFile.withOutputStream { output ->
+                    byte[] buffer = new byte[64 * 1024]
+                    long totalBytes = 0L
+                    int count
+                    while ((count = input.read(buffer)) != -1) {
+                        totalBytes += count
+                        if (totalBytes > maximumBytes) {
+                            throw new GradleException('Fabric Intermediary 1.21.1 Tiny mapping exceeded the 32 MiB extraction limit while reading.')
+                        }
+                        output.write(buffer, 0, count)
+                    }
+                }
+            }
+        }
+    }
+}
+
+def intermediaryBridgeAuditReport = layout.buildDirectory.file('reports/mappings/1.20.1-1.21.1/intermediary-bridge-audit.json')
+def auditIntermediaryBridge1201To1211 = tasks.register('auditIntermediaryBridge1201To1211', JavaExec) {
+    group = 'verification'
+    description = 'Audits read-only obfuscated vanilla symbol continuity from Minecraft 1.20.1 through Fabric Intermediary to 1.21.1; does not map Forge SRG selectors.'
+    dependsOn extractMcpConfigJoinedTsrg1201, extractFabricIntermediary1201, extractFabricIntermediary1211, tasks.named('classes')
+    inputs.file(joinedTsrg1201)
+    inputs.file(fabricIntermediary1201Tiny)
+    inputs.file(fabricIntermediary1211Tiny)
+    outputs.file(intermediaryBridgeAuditReport)
+    classpath = sourceSets.main.output
+    mainClass = 'org.kylepitcock.legacyconnector.loader.mapping.Forge1201IntermediaryBridgeAudit'
+    argumentProviders.add({
+        [
+                joinedTsrg1201.get().asFile.absolutePath,
+                fabricIntermediary1201Tiny.get().asFile.absolutePath,
+                fabricIntermediary1211Tiny.get().asFile.absolutePath,
+                intermediaryBridgeAuditReport.get().asFile.absolutePath
+        ]
+    } as CommandLineArgumentProvider)
+}
+
+def srgIntermediaryComposedAuditReport = layout.buildDirectory.file('reports/mappings/1.20.1-1.21.1/srg-intermediary-composed-audit.json')
+def auditSrgIntermediaryBridge1201To1211 = tasks.register('auditSrgIntermediaryBridge1201To1211', JavaExec) {
+    group = 'verification'
+    description = 'Emits a read-only per-symbol report for Forge SRG 1.20.1 -> Intermediary 1.20.1 -> Intermediary 1.21.1 candidates.'
+    dependsOn extractMcpConfigJoinedTsrg1201, extractFabricIntermediary1201, extractFabricIntermediary1211, tasks.named('classes')
+    inputs.file(joinedTsrg1201)
+    inputs.file(fabricIntermediary1201Tiny)
+    inputs.file(fabricIntermediary1211Tiny)
+    outputs.file(srgIntermediaryComposedAuditReport)
+    classpath = sourceSets.main.output + configurations.runtimeClasspath
+    mainClass = 'org.kylepitcock.legacyconnector.loader.mapping.Forge1201SrgIntermediaryBridgeAuditReport'
+    argumentProviders.add({
+        [joinedTsrg1201.get().asFile.absolutePath, fabricIntermediary1201Tiny.get().asFile.absolutePath,
+         fabricIntermediary1211Tiny.get().asFile.absolutePath, srgIntermediaryComposedAuditReport.get().asFile.absolutePath]
+    } as CommandLineArgumentProvider)
+}
+
+def srgObfuscatedBridgeAuditReport = layout.buildDirectory.file('reports/mappings/1.20.1/srg-obfuscated-bridge-audit.json')
+def auditSrgObfuscatedBridge1201 = tasks.register('auditSrgObfuscatedBridge1201', JavaExec) {
+    group = 'verification'
+    description = 'Audits the read-only Forge SRG 1.20.1 to official-obfuscated 1.20.1 edge with owner/member/descriptor-aware lookups.'
+    dependsOn extractMcpConfigJoinedTsrg1201, extractFabricIntermediary1201, tasks.named('classes')
+    inputs.file(joinedTsrg1201)
+    inputs.file(fabricIntermediary1201Tiny)
+    outputs.file(srgObfuscatedBridgeAuditReport)
+    // This standalone JavaExec audit imports ASM Type; sourceSets.main.output alone omits API/runtime dependencies.
+    // Use the standard runtime dependency configuration without pulling generated mapping directories into this task.
+    classpath = sourceSets.main.output + configurations.runtimeClasspath
+    mainClass = 'org.kylepitcock.legacyconnector.loader.mapping.Forge1201SrgObfuscatedBridgeAudit'
+    argumentProviders.add({
+        [
+                joinedTsrg1201.get().asFile.absolutePath,
+                fabricIntermediary1201Tiny.get().asFile.absolutePath,
+                srgObfuscatedBridgeAuditReport.get().asFile.absolutePath
+        ]
+    } as CommandLineArgumentProvider)
+}
+
+// Read-only verification of an individual Mojang-named symbol against the pinned Forge 1.20.1 source runtime.
+def defaultForge1201SourceClasspath = new File(rootProject.projectDir,
+        'tools/forge1201-source-runtime/build/reports/source-runtime/forge1201-classpath.txt')
+def forge1201SourceClasspath = file(project.findProperty('forge1201SourceClasspath')
+        ?: defaultForge1201SourceClasspath.absolutePath)
+def defaultForge1201SourceManifest = new File(rootProject.projectDir,
+        'tools/forge1201-source-runtime/build/reports/source-runtime/forge1201-classpath-manifest.json')
+def forge1201SourceManifest = file(project.findProperty('forge1201SourceManifest')
+        ?: defaultForge1201SourceManifest.absolutePath)
+def forge1201SourceMemberReport = layout.buildDirectory.file(
+        'reports/source-runtime/forge1201-source-member-check.json')
+def auditForge1201SourceRuntimeMember1201 = tasks.register(
+        'auditForge1201SourceRuntimeMember1201', JavaExec) {
+    group = 'verification'
+    description = 'Checks one Forge 1.20.1 source member through either vanilla SRG mapping or a direct Mojang-official identity.'
+    def memberMode = project.findProperty('forge1201SourceMemberMode')?.toString() ?: 'srg-official'
+    def memberKind = project.findProperty('forge1201SourceMemberKind')?.toString()
+    def memberOwner = project.findProperty('forge1201SourceMemberOwner')?.toString()
+    def memberName = project.findProperty('forge1201SourceMemberName')?.toString()
+    def memberDescriptor = project.findProperty('forge1201SourceMemberDescriptor')?.toString()
+
+    dependsOn tasks.named('classes')
+    if (memberMode == 'srg-official') {
+        dependsOn verifySrgMojangInputs1201, extractFabricIntermediary1201
+        inputs.file(joinedTsrg1201)
+        inputs.file(fabricIntermediary1201Tiny)
+        inputs.file(mojang1201)
+    }
+    inputs.file(forge1201SourceClasspath)
+    inputs.file(forge1201SourceManifest)
+    inputs.property('sourceMemberMode', memberMode)
+    inputs.property('sourceMemberKind', memberKind ?: '<unset>')
+    inputs.property('sourceMemberOwner', memberOwner ?: '<unset>')
+    inputs.property('sourceMemberName', memberName ?: '<unset>')
+    inputs.property('sourceMemberDescriptor', memberDescriptor ?: '<unset>')
+    outputs.file(forge1201SourceMemberReport)
+    classpath = sourceSets.main.output + configurations.runtimeClasspath
+    mainClass = 'org.kylepitcock.legacyconnector.loader.tools.forge1201.Forge1201SourceRuntimeMemberVerifier'
+    doFirst {
+        if (!(memberMode in ['srg-official', 'direct-official'])) {
+            throw new GradleException('Set -Pforge1201SourceMemberMode=srg-official or direct-official.')
+        }
+        if (!(memberKind in ['method', 'field'])) {
+            throw new GradleException('Set -Pforge1201SourceMemberKind=method or field.')
+        }
+        if (!memberOwner || !memberName || !memberDescriptor) {
+            throw new GradleException('Set -Pforge1201SourceMemberOwner, -Pforge1201SourceMemberName, and -Pforge1201SourceMemberDescriptor.')
+        }
+        if (!forge1201SourceClasspath.isFile() || !forge1201SourceManifest.isFile()) {
+            throw new GradleException('Export the Forge 1.20.1 source runtime classpath and manifest first with exportForge1201SourceRuntimeClasspath.')
+        }
+
+        def sourceManifest = new groovy.json.JsonSlurper().parse(forge1201SourceManifest)
+        if (sourceManifest.status != 'SOURCE_RUNTIME_CLASSPATH_EXPORTED'
+                || sourceManifest.sourceRuntime?.minecraftVersion != '1.20.1'
+                || sourceManifest.sourceRuntime?.forgeVersion != '47.3.0'
+                || sourceManifest.sourceRuntime?.forgeGradleVersion != '6.0.24'
+                || sourceManifest.sourceRuntime?.mappings?.channel != 'official'
+                || sourceManifest.sourceRuntime?.mappings?.version != '1.20.1') {
+            throw new GradleException('The source runtime manifest is not the pinned Forge 1.20.1 / 47.3.0 / ForgeGradle 6.0.24 / Mojang official profile.')
+        }
+
+        def listedSourceEntries = forge1201SourceClasspath.readLines('UTF-8')
+                .findAll { !it.isBlank() }
+                .collect { new File(it).absoluteFile.toPath().normalize().toString() }
+        def manifestEntries = (sourceManifest.classpathEntries ?: []).collect {
+            new File(it.path.toString()).absoluteFile.toPath().normalize().toString()
+        }
+        if (listedSourceEntries.isEmpty() || listedSourceEntries != manifestEntries) {
+            throw new GradleException('Source runtime classpath list does not match the exact ordered entries recorded in its manifest.')
+        }
+
+        sourceManifest.classpathEntries.eachWithIndex { record, index ->
+            def entry = new File(record.path.toString())
+            if (!entry.exists()) {
+                throw new GradleException('Source runtime classpath entry disappeared after export: ' + entry)
+            }
+            def actualSha256
+            if (entry.isDirectory()) {
+                def digest = java.security.MessageDigest.getInstance('SHA-256')
+                def files = fileTree(entry).files.sort { left, right ->
+                    entry.toPath().relativize(left.toPath()).toString()
+                            <=> entry.toPath().relativize(right.toPath()).toString()
+                }
+                files.each { child ->
+                    def relative = entry.toPath().relativize(child.toPath()).toString()
+                            .replace(File.separatorChar, '/' as char)
+                    digest.update(relative.getBytes(java.nio.charset.StandardCharsets.UTF_8))
+                    digest.update((byte) 0)
+                    child.withInputStream { input ->
+                        byte[] buffer = new byte[64 * 1024]
+                        int count
+                        while ((count = input.read(buffer)) != -1) digest.update(buffer, 0, count)
+                    }
+                    digest.update((byte) 0xff)
+                }
+                actualSha256 = digest.digest().collect { String.format('%02x', it & 0xff) }.join()
+            } else {
+                actualSha256 = mappingFileSha(entry, 'SHA-256')
+            }
+            if (!record.sha256?.toString()?.equalsIgnoreCase(actualSha256)) {
+                throw new GradleException('Source runtime classpath entry SHA-256 no longer matches its export manifest at index '
+                        + index + ': ' + entry)
+            }
+        }
+
+        if (sourceManifest.classpathFile == null
+                || new File(sourceManifest.classpathFile.toString()).absoluteFile.toPath().normalize()
+                        != forge1201SourceClasspath.absoluteFile.toPath().normalize()) {
+            throw new GradleException('Source runtime manifest does not identify the supplied classpath list.')
+        }
+
+        def requiredSourceProbes = [
+                'net/minecraft/world/level/block/piston/PistonStructureResolver.class',
+                'net/minecraft/world/level/block/state/BlockState.class',
+                'net/minecraft/world/level/block/Block.class'
+        ]
+        requiredSourceProbes.each { probe ->
+            def result = sourceManifest.classProbes?.get(probe)
+            if (result == null || result.matchCount != 1
+                    || result.firstMatch?.classpathIndex != 0
+                    || result.firstMatch?.path == null
+                    || new File(result.firstMatch.path.toString()).absoluteFile.toPath().normalize()
+                            != new File(manifestEntries[0]).absoluteFile.toPath().normalize()) {
+                throw new GradleException('Source runtime manifest has no unique effective classpath[0] probe for ' + probe)
+            }
+        }
+
+        if (memberMode == 'direct-official') {
+            setArgs([
+                    '--direct-official',
+                    forge1201SourceClasspath.absolutePath,
+                    memberKind,
+                    memberOwner,
+                    memberName,
+                    memberDescriptor,
+                    forge1201SourceMemberReport.get().asFile.absolutePath
+            ])
+        } else {
+            setArgs([
+                    forge1201SourceClasspath.absolutePath,
+                    joinedTsrg1201.get().asFile.absolutePath,
+                    fabricIntermediary1201Tiny.get().asFile.absolutePath,
+                    mojang1201.get().asFile.absolutePath,
+                    memberKind,
+                    memberOwner,
+                    memberName,
+                    memberDescriptor,
+                    forge1201SourceMemberReport.get().asFile.absolutePath
+            ])
+        }
+    }
+}
+
+// Final read-only edge: target official-obfuscated 1.21.1 -> the Mojang-official names
+// exposed by the exact resolved root ModDevGradle compile classpath. The mapping file
+// stays in the user's Gradle cache and is fingerprint-pinned; it is never copied into the project.
+def defaultTargetOfficialTsrg1211 = new File(gradle.gradleUserHomeDir,
+        'caches/neoformruntime/intermediate_results/mergeMappings_2100ae7c755bb34ac4545c9eeec4a90c42ad48c4_output.tsrg')
+def targetOfficialTsrg1211 = file(project.findProperty('targetOfficialTsrg1211')
+        ?: defaultTargetOfficialTsrg1211.absolutePath)
+def targetOfficialTsrg1211Sha256 = (project.findProperty('targetOfficialTsrg1211Sha256')
+        ?: '7BD3E2BE95FA246778B90B078DBB78B5D1A7A98853BAEA5E1321A6C3D5383929').toString()
+def targetApiClasspathFile = rootProject.layout.buildDirectory.file('reports/target-api/1.21.1/target-classpath.txt')
+def targetCompileClasspath = rootProject.sourceSets.main.compileClasspath
+def srgTargetApiBridgeAuditReport = layout.buildDirectory.file(
+        'reports/mappings/1.20.1-1.21.1/srg-target-api-bridge-audit.json')
+tasks.register('auditSrgTargetApiBridge1201To1211', JavaExec) {
+    group = 'verification'
+    description = 'Composes Forge SRG 1.20.1 through target Mojang-official 1.21.1 names and verifies exact members on the target compile classpath.'
+    dependsOn extractMcpConfigJoinedTsrg1201, extractFabricIntermediary1201,
+            extractFabricIntermediary1211, ':inventoryTargetApi1211', tasks.named('classes')
+    inputs.file(joinedTsrg1201)
+    inputs.file(fabricIntermediary1201Tiny)
+    inputs.file(fabricIntermediary1211Tiny)
+    inputs.file(targetOfficialTsrg1211)
+    inputs.property('targetOfficialTsrg1211Sha256', targetOfficialTsrg1211Sha256)
+    inputs.files(targetCompileClasspath)
+    inputs.property('targetCompileClasspathOrder', providers.provider {
+        targetCompileClasspath.files.collect { it.absolutePath }.join('\n')
+    })
+    inputs.file(targetApiClasspathFile)
+    outputs.file(srgTargetApiBridgeAuditReport)
+    // Forge1201TargetApiInventory initializes its Gson serializer when the audit reads the shared classpath list.
+    // Gson and SLF4J are compileOnly for the loader runtime, so add the same tool-only jars used by inventoryTargetApi1211.
+    classpath = sourceSets.main.output + configurations.runtimeClasspath +
+            configurations.compileClasspath.filter {
+                it.name.startsWith('gson') || it.name.startsWith('slf4j')
+            }
+    mainClass = 'org.kylepitcock.legacyconnector.loader.tools.forge1201.Forge1201TargetOfficialBridgeAudit'
+    maxHeapSize = '3g'
+    argumentProviders.add({
+        [
+                joinedTsrg1201.get().asFile.absolutePath,
+                fabricIntermediary1201Tiny.get().asFile.absolutePath,
+                fabricIntermediary1211Tiny.get().asFile.absolutePath,
+                targetOfficialTsrg1211.absolutePath,
+                targetOfficialTsrg1211Sha256,
+                targetApiClasspathFile.get().asFile.absolutePath,
+                srgTargetApiBridgeAuditReport.get().asFile.absolutePath
+        ]
+    } as CommandLineArgumentProvider)
+}
+
+// Beta 1.7.3 official -> named table (BetaMappings): Babric intermediary + biny
+def betaMappingsDir = layout.buildDirectory.dir('generated/beta-mappings')
+def genBetaMappings = tasks.register('genBetaMappings', JavaExec) {
+    dependsOn tasks.named('classes')
+    inputs.files(configurations.betaIntermediary, configurations.betaBiny)
+    outputs.dir(betaMappingsDir)
+    classpath = sourceSets.main.output
+    mainClass = 'org.kylepitcock.legacyconnector.loader.mapping.BetaMappings'
+    argumentProviders.add({
+        def tmp = layout.buildDirectory.dir('tmp/beta-mappings').get().asFile
+        tmp.mkdirs()
+        def extract = { conf, name ->
+            def f = new File(tmp, name)
+            zipTree(conf.singleFile).matching { include 'mappings/mappings.tiny' }.singleFile.withInputStream { i -> f.withOutputStream { it << i } }
+            f.absolutePath
+        }
+        [extract(configurations.betaIntermediary, 'intermediary.tiny'), extract(configurations.betaBiny, 'biny.tiny'),
+         betaMappingsDir.get().file('legacyconnector/mappings/b1.7.3/official-named.tsv').asFile.absolutePath]
+    } as CommandLineArgumentProvider)
+}
+// Opt-in (nothing of it runs or is fetched in the default build): the 1.2.5 to 1.4.7 notch table and the list of what does not join
+// (docs/wiki/Legacy-1.2.5.md). Inputs are pinned by SHA-256; the output is build-local and never committed.
+def mc125Inputs = [
+        mc125CalamusClient: '90ac3f52c97085a9a8191106fe6c7f781fd92e5e35e3fe96cdd0cd03d4b67f23',
+        mc125FeatherClient: 'e50ddbefa0538fd629835b7935b5856fb2a9ca6004e063405e523f7d6a1deb7b',
+        mc125CalamusServer: '76bfdb88b289a9ed9a3796f683a856aabb9c71971c31cb62c5db89537a27cfcd',
+        mc125FeatherServer: '12d18726cbe65d5ca81e341aaa5458d2beb461fb44ee9dedca329ab17999960b',
+        mc147Calamus      : 'ea236e1a1f6f6bf005a7bbe165c7c16c1f04eec6590b868d5a4879ce71271c37',
+        mc147Feather      : '6353f8c8d066999cba4c5abc6585bee7fcaccb007d5197f05c77e50b12c2c092']
+// Shipped builds: bundleJar / installBundle (what nightly.yml, release.yml and publish.yml run) carry the table unless -PnoMappings125 is given,
+// LENIENTLY: when maven.ornithemc.net or the pinned inputs are unavailable the build goes on without the table and prints one warning
+// (versions.minecraft125 then reports "no 1.2.5 name table"). -Pmappings125 stays the strict developer flag (failure fails the build).
+def mc125Strict = project.hasProperty('mappings125')
+def mc125Lenient = !mc125Strict && !project.hasProperty('noMappings125') && gradle.startParameter.taskNames.any { it.endsWith('bundleJar') || it.endsWith('installBundle') }
+rootProject.ext.mc125Warned = false
+def mc125Warn = { String why ->
+    rootProject.ext.mc125Warned = true
+    logger.warn("WARNING: the Minecraft 1.2.5 name table is NOT in this build (${why}); 1.2.5 jars will be reported as 'no 1.2.5 name table'. Build with network access to maven.ornithemc.net to include it, or pass -PnoMappings125 to silence this.")
+}
+tasks.register('genMappings125', JavaExec) {
+    group = 'legacy'
+    description = 'Joins Ornithe Calamus+Feather 1.2.5 (client, server) with 1.4.7 into build/generated/mappings125 (notch-to-147.tsv, join-report.txt); dependency of the jar with -Pmappings125 (strict) or of bundleJar (lenient).'
+    dependsOn tasks.named('classes')
+    classpath = sourceSets.main.output + configurations.runtimeClasspath
+    mainClass = 'org.kylepitcock.legacyconnector.loader.mapping.Mc125Mappings'
+    def outDir = layout.buildDirectory.dir('generated/mappings125')
+    outputs.dir(outDir)
+    ignoreExitValue = mc125Lenient
+    if (mc125Lenient) doFirst { outDir.get().file('legacyconnector/mappings/1.2.5/notch-to-147.tsv').asFile.delete() }
+    argumentProviders.add({
+        try {
+            def files = mc125Inputs.collect { name, sha ->
+                def f = configurations.getByName(name).singleFile
+                def actual = java.security.MessageDigest.getInstance('SHA-256').digest(f.bytes).encodeHex().toString()
+                if (actual != sha) throw new GradleException("${name}: ${f.name} has SHA-256 ${actual}, expected ${sha}")
+                println "${name}: ${f.name} SHA-256 ${actual}"
+                f.absolutePath
+            }
+            return files + [outDir.get().asFile.absolutePath]
+        } catch (Throwable t) {
+            if (!mc125Lenient) throw t
+            mc125Warn("inputs not available: ${t.message ?: t.class.simpleName}")
+            return ['--skip', outDir.get().asFile.absolutePath]
+        }
+    } as CommandLineArgumentProvider)
+    doLast {
+        def table = outDir.get().file('legacyconnector/mappings/1.2.5/notch-to-147.tsv').asFile
+        if (mc125Lenient && !table.isFile() && !rootProject.ext.mc125Warned) mc125Warn('the join did not produce a table')
+    }
+}
+tasks.named('jar') { dependsOn genBetaMappings; from(betaMappingsDir) }
+// -Pmappings125 puts the 1.2.5 to 1.4.7 table into the loader jar (needed to host 1.2.5 jars at run time); a default build has none (1.2.5 jars are then reported as unsupported in that build)
+if (mc125Strict || mc125Lenient) {
+    tasks.named('jar') {
+        dependsOn tasks.named('genMappings125')
+        from(layout.buildDirectory.dir('generated/mappings125')) { include 'legacyconnector/**' }
+    }
+    sourceSets.test.runtimeClasspath += files(layout.buildDirectory.dir('generated/mappings125')).builtBy(tasks.named('genMappings125'))
+    // offline tools (checkLegacyMod, probe.py --mc 1.2.5) read the table from the classes directories, not the jar
+    sourceSets.main.runtimeClasspath += files(layout.buildDirectory.dir('generated/mappings125')).builtBy(tasks.named('genMappings125'))
+}
+sourceSets.main.runtimeClasspath += files(betaMappingsDir).builtBy(genBetaMappings)
+
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 21
+}
+
+test {
+    useJUnitPlatform()
+    dependsOn genBetaMappings, recordSrgMojangProvenance1201, auditIntermediaryBridge1201To1211, auditSrgObfuscatedBridge1201, auditSrgIntermediaryBridge1201To1211
+    classpath += files(betaMappingsDir, srgMojangDir)
+}
+
+jar {
+    manifest {
+        attributes(
+                'Automatic-Module-Name': 'legacyconnector.loader',
+                'Implementation-Version': project.version
+        )
+    }
+}
+
+// Content hash of the compiled translator, embedded as a resource. Part of every translation cache key, so changing
+// the loader re-translates legacy jars without manual version bumps.
+def buildIdDir = layout.buildDirectory.dir('generated/buildId')
+def generateBuildId = tasks.register('generateBuildId') {
+    def classesDir = sourceSets.main.java.classesDirectory
+    def hierarchy = fileTree('src/main/resources/legacyconnector/legacy')
+    def mappings = fileTree(layout.buildDirectory.dir('generated/mappings'))
+    dependsOn 'extractMappings'
+    inputs.files(classesDir, hierarchy, mappings)
+    outputs.dir buildIdDir
+    doLast {
+        def md = java.security.MessageDigest.getInstance('SHA-256')
+        (classesDir.get().asFileTree.files + hierarchy.files + mappings.files).sort { it.absolutePath }.each { md.update(it.bytes) }
+        def out = buildIdDir.get().file('legacyconnector/loader-build-id.txt').asFile
+        out.parentFile.mkdirs()
+        out.text = md.digest().encodeHex().toString()
+    }
+}
+sourceSets.main.resources.srcDir(files(buildIdDir).builtBy(generateBuildId))
+
+// Legacy-named LaunchWrapper / FML relauncher API that 1.7.10 coremod plugins and class transformers link against.
+// Packed as a nested jar: it is only ever loaded in the isolated class loader that runs legacy coremods.
+sourceSets {
+    coremodApi
+    // the pieces of the API that differ in Forge 1.6.4 / 1.5.2 (java.util.logging FMLLog, IFMLLoadingPlugin.getLibraryRequestClass)
+    coremodApi164 {
+        compileClasspath += sourceSets.coremodApi.output
+    }
+    // Forge 1.12.2: net.minecraftforge.fml.* instead of cpw.mods.fml.*, over the same LaunchWrapper classes
+    coremodApi1122 {
+        compileClasspath += sourceSets.coremodApi.output
+    }
+}
+dependencies {
+    coremodApi1122CompileOnly "org.ow2.asm:asm-commons:${asm_version}"
+    coremodApi1122CompileOnly "org.apache.logging.log4j:log4j-api:2.22.1"
+    coremodApi1122CompileOnly "com.google.guava:guava:33.0.0-jre"
+    coremodApiCompileOnly "org.ow2.asm:asm-commons:${asm_version}"
+    coremodApiCompileOnly "org.apache.logging.log4j:log4j-api:2.22.1"
+    coremodApiCompileOnly "com.google.guava:guava:33.0.0-jre"
+}
+def coremodApiJar = tasks.register('coremodApiJar', Jar) {
+    from sourceSets.coremodApi.output
+    archiveFileName = 'coremod-api.jar'
+    destinationDirectory = layout.buildDirectory.dir('generated/coremodApi/legacyconnector/legacy/1.7.10')
+}
+def coremodApi164Jar = tasks.register('coremodApi164Jar', Jar) {
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    from sourceSets.coremodApi164.output // first: wins over the 1.7.10 classes of the same name
+    from sourceSets.coremodApi.output
+    archiveFileName = 'coremod-api.jar'
+    destinationDirectory = layout.buildDirectory.dir('generated/coremodApi/legacyconnector/legacy/1.6.4')
+}
+def coremodApi1122Jar = tasks.register('coremodApi1122Jar', Jar) {
+    from sourceSets.coremodApi1122.output
+    from(sourceSets.coremodApi.output) { exclude 'cpw/**' } // the LaunchWrapper classes; the cpw.mods.fml flavour is not in this one
+    archiveFileName = 'coremod-api.jar'
+    destinationDirectory = layout.buildDirectory.dir('generated/coremodApi/legacyconnector/legacy/1.12.2')
+}
+sourceSets.main.resources.srcDir(files(layout.buildDirectory.dir('generated/coremodApi')).builtBy(coremodApiJar, coremodApi164Jar, coremodApi1122Jar))
+
+
+
+// Bounded read-only check of the three Symbiote interface-owner mapping gaps against
+// the exact Forge source runtime and NeoForge target compile classpaths.
+def forge1201InterfaceOwnerHierarchyReport = layout.buildDirectory.file(
+        'reports/source-runtime/interface-owner-hierarchy-1201-to-1211.txt')
+tasks.register('auditForge1201InterfaceOwnerHierarchy1201To1211', JavaExec) {
+    group = 'verification'
+    description = 'Verifies the three known interface-owner mapping candidates against actual source and target classfile hierarchies.'
+    dependsOn tasks.named('classes'), rootProject.tasks.named('inventoryTargetApi1211')
+    inputs.file(forge1201SourceClasspath)
+    inputs.file(forge1201SourceManifest)
+    inputs.file(targetApiClasspathFile)
+    inputs.files(targetCompileClasspath)
+    inputs.property('sourceMinecraftVersion', '1.20.1')
+    inputs.property('sourceForgeVersion', '47.3.0')
+    inputs.property('sourceForgeGradleVersion', '6.0.24')
+    inputs.property('targetMinecraftVersion', '1.21.1')
+    inputs.property('targetNeoForgeVersion', '21.1.258')
+    outputs.file(forge1201InterfaceOwnerHierarchyReport)
+    classpath = sourceSets.main.output + configurations.runtimeClasspath
+    mainClass = 'org.kylepitcock.legacyconnector.loader.tools.forge1201.Forge1201InterfaceOwnerHierarchyAudit'
+    maxHeapSize = '3g'
+    doFirst {
+        if (!forge1201SourceClasspath.isFile() || !forge1201SourceManifest.isFile()) {
+            throw new GradleException('Export the Forge 1.20.1 source runtime classpath and manifest first with exportForge1201SourceRuntimeClasspath.')
+        }
+        if (!targetApiClasspathFile.get().asFile.isFile()) {
+            throw new GradleException('Target API classpath list is missing; inventoryTargetApi1211 must complete first.')
+        }
+
+        def sourceManifest = new groovy.json.JsonSlurper().parse(forge1201SourceManifest)
+        if (sourceManifest.status != 'SOURCE_RUNTIME_CLASSPATH_EXPORTED'
+                || sourceManifest.sourceRuntime?.minecraftVersion != '1.20.1'
+                || sourceManifest.sourceRuntime?.forgeVersion != '47.3.0'
+                || sourceManifest.sourceRuntime?.forgeGradleVersion != '6.0.24'
+                || sourceManifest.sourceRuntime?.mappings?.channel != 'official'
+                || sourceManifest.sourceRuntime?.mappings?.version != '1.20.1') {
+            throw new GradleException('The source runtime manifest is not the pinned Forge 1.20.1 / 47.3.0 / ForgeGradle 6.0.24 / Mojang official profile.')
+        }
+
+        def listedSourceEntries = forge1201SourceClasspath.readLines('UTF-8')
+                .findAll { !it.isBlank() }
+                .collect { new File(it).absoluteFile.toPath().normalize().toString() }
+        def manifestEntries = (sourceManifest.classpathEntries ?: []).collect {
+            new File(it.path.toString()).absoluteFile.toPath().normalize().toString()
+        }
+        if (listedSourceEntries.isEmpty() || listedSourceEntries != manifestEntries) {
+            throw new GradleException('Source runtime classpath list does not match the exact ordered entries recorded in its manifest.')
+        }
+        if (sourceManifest.classpathFile == null
+                || new File(sourceManifest.classpathFile.toString()).absoluteFile.toPath().normalize()
+                        != forge1201SourceClasspath.absoluteFile.toPath().normalize()) {
+            throw new GradleException('Source runtime manifest does not identify the supplied classpath list.')
+        }
+
+        sourceManifest.classpathEntries.eachWithIndex { record, index ->
+            def entry = new File(record.path.toString())
+            if (!entry.exists()) {
+                throw new GradleException('Source runtime classpath entry disappeared after export: ' + entry)
+            }
+            def digest = java.security.MessageDigest.getInstance('SHA-256')
+            if (entry.isDirectory()) {
+                def files = fileTree(entry).files.sort { left, right ->
+                    entry.toPath().relativize(left.toPath()).toString()
+                            <=> entry.toPath().relativize(right.toPath()).toString()
+                }
+                files.each { child ->
+                    def relative = entry.toPath().relativize(child.toPath()).toString()
+                            .replace(File.separatorChar, '/' as char)
+                    digest.update(relative.getBytes(java.nio.charset.StandardCharsets.UTF_8))
+                    digest.update((byte) 0)
+                    child.withInputStream { input ->
+                        byte[] buffer = new byte[64 * 1024]
+                        int count
+                        while ((count = input.read(buffer)) != -1) digest.update(buffer, 0, count)
+                    }
+                    digest.update((byte) 0xff)
+                }
+            } else if (entry.isFile()) {
+                entry.withInputStream { input ->
+                    byte[] buffer = new byte[64 * 1024]
+                    int count
+                    while ((count = input.read(buffer)) != -1) digest.update(buffer, 0, count)
+                }
+            } else {
+                throw new GradleException('Unsupported source runtime classpath entry: ' + entry)
+            }
+            def actualSha256 = digest.digest().collect { String.format('%02x', it & 0xff) }.join()
+            if (!record.sha256?.toString()?.equalsIgnoreCase(actualSha256)) {
+                throw new GradleException('Source runtime classpath entry SHA-256 no longer matches its export manifest at index '
+                        + index + ': ' + entry)
+            }
+        }
+
+        def targetEntries = targetApiClasspathFile.get().asFile.readLines('UTF-8')
+                .findAll { !it.isBlank() }
+                .collect { new File(it).absoluteFile.toPath().normalize().toString() }
+        if (targetEntries.isEmpty() || targetEntries.any { !new File(it).exists() }) {
+            throw new GradleException('Target compile classpath list is empty or contains a missing entry.')
+        }
+
+        setArgs([
+                forge1201SourceClasspath.absolutePath,
+                targetApiClasspathFile.get().asFile.absolutePath,
+                forge1201InterfaceOwnerHierarchyReport.get().asFile.absolutePath
+        ])
+    }
+}
+
+
+// End-to-end, read-only validation of the owner-aware SRG -> Intermediary -> target official path.
+// The preceding classfile audit validates the full pinned Forge source-runtime manifest and target classpath list.
+def forge1201SrgIntermediaryHierarchyOwnerReport = layout.buildDirectory.file(
+        'reports/mappings/1.20.1-1.21.1/srg-intermediary-hierarchy-owner-audit.txt')
+tasks.register('auditSrgIntermediaryHierarchyOwner1201To1211', JavaExec) {
+    group = 'verification'
+    description = 'Builds source hierarchy mapping candidates from pinned Forge classfiles and verifies mapped methods against target NeoForge classfiles.'
+    dependsOn tasks.named('classes'),
+            fetchMojang1201,
+            recordSrgMojangProvenance1201,
+            extractMcpConfigJoinedTsrg1201,
+            extractFabricIntermediary1201,
+            extractFabricIntermediary1211,
+            rootProject.tasks.named('inventoryTargetApi1211')
+    inputs.file(joinedTsrg1201)
+    inputs.file(fabricIntermediary1201Tiny)
+    inputs.file(fabricIntermediary1211Tiny)
+    inputs.file(mojang1201)
+    inputs.file(targetOfficialTsrg1211)
+    inputs.property('targetOfficialTsrg1211Sha256', targetOfficialTsrg1211Sha256)
+    inputs.file(forge1201SourceClasspath)
+    inputs.file(forge1201SourceManifest)
+    inputs.files(providers.provider {
+        def manifest = new groovy.json.JsonSlurper().parse(forge1201SourceManifest)
+        (manifest.classpathEntries ?: []).collect { new File(it.path.toString()) }
+    })
+    inputs.files(targetCompileClasspath)
+    inputs.file(targetApiClasspathFile)
+    inputs.property('sourceMinecraftVersion', '1.20.1')
+    inputs.property('sourceForgeVersion', '47.3.0')
+    inputs.property('targetMinecraftVersion', '1.21.1')
+    inputs.property('targetNeoForgeVersion', '21.1.258')
+    outputs.file(forge1201SrgIntermediaryHierarchyOwnerReport)
+    classpath = sourceSets.main.output + configurations.runtimeClasspath
+    mainClass = 'org.kylepitcock.legacyconnector.loader.mapping.Forge1201SrgIntermediaryHierarchyAudit'
+    maxHeapSize = '2g'
+    doFirst {
+        if (!forge1201SourceClasspath.isFile() || !forge1201SourceManifest.isFile()) {
+            throw new GradleException('Pinned Forge 1.20.1 source-runtime export is missing.')
+        }
+        if (!targetApiClasspathFile.get().asFile.isFile() || !targetOfficialTsrg1211.isFile()) {
+            throw new GradleException('Pinned NeoForge target classpath or official mapping input is missing.')
+        }
+
+        def sourceManifest = new groovy.json.JsonSlurper().parse(forge1201SourceManifest)
+        if (sourceManifest.status != 'SOURCE_RUNTIME_CLASSPATH_EXPORTED'
+                || sourceManifest.sourceRuntime?.minecraftVersion != '1.20.1'
+                || sourceManifest.sourceRuntime?.forgeVersion != '47.3.0'
+                || sourceManifest.sourceRuntime?.forgeGradleVersion != '6.0.24'
+                || sourceManifest.sourceRuntime?.mappings?.channel != 'official'
+                || sourceManifest.sourceRuntime?.mappings?.version != '1.20.1') {
+            throw new GradleException('Source runtime manifest is not the pinned Forge 1.20.1 / 47.3.0 / ForgeGradle 6.0.24 / Mojang official profile.')
+        }
+
+        def listedSourceEntries = forge1201SourceClasspath.readLines('UTF-8')
+                .findAll { !it.isBlank() }
+                .collect { new File(it).absoluteFile.toPath().normalize().toString() }
+        def manifestEntries = (sourceManifest.classpathEntries ?: []).collect {
+            new File(it.path.toString()).absoluteFile.toPath().normalize().toString()
+        }
+        if (listedSourceEntries.isEmpty() || listedSourceEntries != manifestEntries) {
+            throw new GradleException('Source runtime classpath list differs from the exported manifest.')
+        }
+        if (sourceManifest.classpathFile == null
+                || new File(sourceManifest.classpathFile.toString()).absoluteFile.toPath().normalize()
+                        != forge1201SourceClasspath.absoluteFile.toPath().normalize()) {
+            throw new GradleException('Source runtime manifest does not identify the supplied classpath list.')
+        }
+
+        sourceManifest.classpathEntries.eachWithIndex { record, index ->
+            def entry = new File(record.path.toString())
+            if (!entry.exists()) {
+                throw new GradleException('Source runtime classpath entry is missing: ' + entry)
+            }
+            def digest = java.security.MessageDigest.getInstance('SHA-256')
+            if (entry.isDirectory()) {
+                def files = fileTree(entry).files.sort { left, right ->
+                    entry.toPath().relativize(left.toPath()).toString()
+                            <=> entry.toPath().relativize(right.toPath()).toString()
+                }
+                files.each { child ->
+                    def relative = entry.toPath().relativize(child.toPath()).toString()
+                            .replace(File.separatorChar, '/' as char)
+                    digest.update(relative.getBytes(java.nio.charset.StandardCharsets.UTF_8))
+                    digest.update((byte) 0)
+                    child.withInputStream { input ->
+                        byte[] buffer = new byte[64 * 1024]
+                        int count
+                        while ((count = input.read(buffer)) != -1) digest.update(buffer, 0, count)
+                    }
+                    digest.update((byte) 0xff)
+                }
+            } else if (entry.isFile()) {
+                entry.withInputStream { input ->
+                    byte[] buffer = new byte[64 * 1024]
+                    int count
+                    while ((count = input.read(buffer)) != -1) digest.update(buffer, 0, count)
+                }
+            } else {
+                throw new GradleException('Unsupported source runtime classpath entry: ' + entry)
+            }
+            def actualSha256 = digest.digest().collect { String.format('%02x', it & 0xff) }.join()
+            if (!record.sha256?.toString()?.equalsIgnoreCase(actualSha256)) {
+                throw new GradleException('Source runtime classpath entry SHA-256 mismatch at index '
+                        + index + ': ' + entry)
+            }
+        }
+
+        def targetEntries = targetApiClasspathFile.get().asFile.readLines('UTF-8')
+                .findAll { !it.isBlank() }
+                .collect { new File(it).absoluteFile.toPath().normalize().toString() }
+        if (targetEntries.isEmpty() || targetEntries.any { !new File(it).exists() }) {
+            throw new GradleException('Target API classpath list is empty or contains a missing entry.')
+        }
+
+        setArgs([
+                joinedTsrg1201.get().asFile.absolutePath,
+                fabricIntermediary1201Tiny.get().asFile.absolutePath,
+                fabricIntermediary1211Tiny.get().asFile.absolutePath,
+                mojang1201.get().asFile.absolutePath,
+                targetOfficialTsrg1211.absolutePath,
+                targetOfficialTsrg1211Sha256,
+                forge1201SourceClasspath.absolutePath,
+                targetApiClasspathFile.get().asFile.absolutePath,
+                forge1201SrgIntermediaryHierarchyOwnerReport.get().asFile.absolutePath
+        ])
+    }
+}
+
+// Bounded read-only comparison of actual Mob.finalizeSpawn overrides across the two runtimes.
+// This consumes the exact source runtime export and the target compile-classpath list created
+// by inventoryTargetApi1211; it does not rewrite selectors or produce a runtime mapping table.
+def forge1201MobFinalizeSpawnEvolutionReport = layout.buildDirectory.file(
+        'reports/source-runtime/mob-finalizeSpawn-override-evolution.json')
+tasks.register('auditForge1201MobFinalizeSpawnEvolution1201To1211', JavaExec) {
+    group = 'verification'
+    description = 'Compares effective Mob.finalizeSpawn instance-method overrides in the Forge 1.20.1 and NeoForge 1.21.1 classpaths.'
+    dependsOn tasks.named('classes')
+    dependsOn rootProject.tasks.named('inventoryTargetApi1211')
+    inputs.file(forge1201SourceClasspath)
+    inputs.file(forge1201SourceManifest)
+    inputs.file(targetApiClasspathFile)
+    inputs.property('sourceMinecraftVersion', '1.20.1')
+    inputs.property('sourceForgeVersion', '47.3.0')
+    inputs.property('targetMinecraftVersion', '1.21.1')
+    inputs.property('targetNeoForgeVersion', '21.1.258')
+    outputs.file(forge1201MobFinalizeSpawnEvolutionReport)
+    classpath = sourceSets.main.output + configurations.runtimeClasspath
+    mainClass = 'org.kylepitcock.legacyconnector.loader.tools.forge1201.Forge1201MobFinalizeSpawnEvolutionAudit'
+    doFirst {
+        if (!forge1201SourceClasspath.isFile() || !forge1201SourceManifest.isFile()) {
+            throw new GradleException('Export the Forge 1.20.1 source runtime classpath and manifest first with exportForge1201SourceRuntimeClasspath.')
+        }
+        if (!targetApiClasspathFile.get().asFile.isFile()) {
+            throw new GradleException('Target API classpath list is missing; inventoryTargetApi1211 must complete first.')
+        }
+
+        def sourceManifest = new groovy.json.JsonSlurper().parse(forge1201SourceManifest)
+        if (sourceManifest.status != 'SOURCE_RUNTIME_CLASSPATH_EXPORTED'
+                || sourceManifest.sourceRuntime?.minecraftVersion != '1.20.1'
+                || sourceManifest.sourceRuntime?.forgeVersion != '47.3.0'
+                || sourceManifest.sourceRuntime?.forgeGradleVersion != '6.0.24'
+                || sourceManifest.sourceRuntime?.mappings?.channel != 'official'
+                || sourceManifest.sourceRuntime?.mappings?.version != '1.20.1') {
+            throw new GradleException('The source runtime manifest is not the pinned Forge 1.20.1 / 47.3.0 / ForgeGradle 6.0.24 / Mojang official profile.')
+        }
+
+        def listedSourceEntries = forge1201SourceClasspath.readLines('UTF-8')
+                .findAll { !it.isBlank() }
+                .collect { new File(it).absoluteFile.toPath().normalize().toString() }
+        def manifestEntries = (sourceManifest.classpathEntries ?: []).collect {
+            new File(it.path.toString()).absoluteFile.toPath().normalize().toString()
+        }
+        if (listedSourceEntries.isEmpty() || listedSourceEntries != manifestEntries) {
+            throw new GradleException('Source runtime classpath list does not match the exact ordered entries recorded in its manifest.')
+        }
+
+        if (sourceManifest.classpathFile == null
+                || new File(sourceManifest.classpathFile.toString()).absoluteFile.toPath().normalize()
+                        != forge1201SourceClasspath.absoluteFile.toPath().normalize()) {
+            throw new GradleException('Source runtime manifest does not identify the supplied classpath list.')
+        }
+
+        sourceManifest.classpathEntries.eachWithIndex { record, index ->
+            def entry = new File(record.path.toString())
+            if (!entry.exists()) {
+                throw new GradleException('Source runtime classpath entry disappeared after export: ' + entry)
+            }
+            def actualSha256
+            if (entry.isDirectory()) {
+                def digest = java.security.MessageDigest.getInstance('SHA-256')
+                def files = fileTree(entry).files.sort { left, right ->
+                    entry.toPath().relativize(left.toPath()).toString()
+                            <=> entry.toPath().relativize(right.toPath()).toString()
+                }
+                files.each { child ->
+                    def relative = entry.toPath().relativize(child.toPath()).toString()
+                            .replace(File.separatorChar, '/' as char)
+                    digest.update(relative.getBytes(java.nio.charset.StandardCharsets.UTF_8))
+                    digest.update((byte) 0)
+                    child.withInputStream { input ->
+                        byte[] buffer = new byte[64 * 1024]
+                        int count
+                        while ((count = input.read(buffer)) != -1) digest.update(buffer, 0, count)
+                    }
+                    digest.update((byte) 0xff)
+                }
+                actualSha256 = digest.digest().collect { String.format('%02x', it & 0xff) }.join()
+            } else {
+                actualSha256 = mappingFileSha(entry, 'SHA-256')
+            }
+            if (!record.sha256?.toString()?.equalsIgnoreCase(actualSha256)) {
+                throw new GradleException('Source runtime classpath entry SHA-256 no longer matches its export manifest at index '
+                        + index + ': ' + entry)
+            }
+        }
+
+        def requiredSourceProbes = [
+                'net/minecraft/world/level/block/piston/PistonStructureResolver.class',
+                'net/minecraft/world/level/block/state/BlockState.class',
+                'net/minecraft/world/level/block/Block.class'
+        ]
+        requiredSourceProbes.each { probe ->
+            def result = sourceManifest.classProbes?.get(probe)
+            if (result == null || result.matchCount != 1
+                    || result.firstMatch?.classpathIndex != 0
+                    || result.firstMatch?.path == null
+                    || new File(result.firstMatch.path.toString()).absoluteFile.toPath().normalize()
+                            != new File(manifestEntries[0]).absoluteFile.toPath().normalize()) {
+                throw new GradleException('Source runtime manifest has no unique effective classpath[0] probe for ' + probe)
+            }
+        }
+
+        setArgs([
+                forge1201SourceClasspath.absolutePath,
+                targetApiClasspathFile.get().asFile.absolutePath,
+                forge1201MobFinalizeSpawnEvolutionReport.get().asFile.absolutePath
+        ])
+    }
+}

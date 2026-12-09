@@ -1,0 +1,16 @@
+# Overrides of methods that are final in 1.21.1 (Mc1201Migration.renameOverrides): owner TAB name TAB descriptor TAB new override point (- = disable the override)
+net/minecraft/world/entity/LivingEntity	getDimensions	(Lnet/minecraft/world/entity/Pose;)Lnet/minecraft/world/entity/EntityDimensions;	getDefaultDimensions
+net/minecraft/world/entity/LivingEntity	canBreatheUnderwater	()Z	-
+net/minecraft/world/entity/decoration/HangingEntity	recalculateBoundingBox	()V	-
+net/minecraft/client/gui/components/AbstractWidget	render	(Lnet/minecraft/client/gui/GuiGraphics;IIF)V	renderWidget
+net/minecraft/world/entity/Entity	getGravity	()D	getDefaultGravity
+net/minecraft/network/codec/StreamEncoder	accept	(Ljava/lang/Object;Ljava/lang/Object;)V	encode
+net/minecraft/network/FriendlyByteBuf$Writer	accept	(Ljava/lang/Object;Ljava/lang/Object;)V	encode
+net/minecraft/network/codec/StreamDecoder	apply	(Ljava/lang/Object;)Ljava/lang/Object;	decode
+net/minecraft/network/FriendlyByteBuf$Reader	apply	(Ljava/lang/Object;)Ljava/lang/Object;	decode
+# renamed methods that mods override in subclasses (mc-members.tsv only renames them on the Minecraft class itself)
+net/minecraft/world/effect/MobEffect	isDurationEffectTick	(II)Z	shouldApplyEffectTickThisTick
+net/minecraft/world/entity/Entity	onAddedToWorld	()V	onAddedToLevel
+net/minecraft/world/entity/Entity	onRemovedFromWorld	()V	onRemovedFromLevel
+net/minecraft/world/level/block/ChangeOverTimeBlock	onRandomTick	(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/core/BlockPos;Lnet/minecraft/util/RandomSource;)V	changeOverTime
+net/minecraft/client/gui/components/AbstractSelectionList	renderList	(Lnet/minecraft/client/gui/GuiGraphics;IIF)V	renderListItems

@@ -1,0 +1,4 @@
+net.minecraft.world.World.FCpc:Lcom/google/common/collect/ImmutableSetMultimap;   # 1 user(s): fastcraft.u
+net.minecraft.world.chunk.Chunk.FCtt:I   # 1 user(s): fastcraft.u
+net.minecraft.world.gen.structure.StructureStrongholdPieces$Stairs2.field_75026_c:Ljava/util/List;   # 1 user(s): twilightforest.structures.StructureTFMajorFeatureStart
+# ---- 1.12.2 (link check of 186 1.12.2 mods, see tools/dev/test-mods-1.12.2.md; most used first)

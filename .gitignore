@@ -1,0 +1,30 @@
+# Build output
+build/
+.gradle/
+**/build/
+
+# Local game/test directories - never commit mod jars, worlds or caches
+run/
+run-*/
+test-mods/
+test-mods2/
+test-mods-*/
+test-mods-issues/
+testmods/*/build/
+
+# Mod jars (test fixtures); keep the Gradle wrapper jar
+*.jar
+!gradle/wrapper/gradle-wrapper.jar
+
+# Documentation assets that bloat the repo
+docs/images/
+docs/screenshots/
+docs/data/
+docs/assets/
+
+# IDE / OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db

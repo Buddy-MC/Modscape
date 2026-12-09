@@ -1,0 +1,2 @@
+# ---- 1.12.2 (link check of 186 1.12.2 mods, see tools/dev/test-mods-1.12.2.md; most used first)
+net.minecraft.client.network.NetHandlerLoginClient.<init>(Llegacyconnector_synth/v1_12_2/net/minecraft/network/NetworkManager;Llegacyconnector/v1_12_2/net/minecraft/client/Minecraft;Llegacyconnector_synth/v1_12_2/net/minecraft/client/gui/GuiScreen;)V   # 1 mod(s): replaymod; e.g. com.replaymod.replay.ReplayHandler   [skip: replaymod's replay injection drives 1.12's netty login pipeline (NetworkManager); 1.21.1 has no 1.12 network stack to log into]
