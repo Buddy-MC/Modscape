@@ -1,10 +1,13 @@
 package org.kylepitcock.legacyconnector.loader.transform;
 
+import org.objectweb.asm.Handle;
 import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FieldInsnNode;
 import org.objectweb.asm.tree.FieldNode;
+import org.objectweb.asm.tree.InvokeDynamicInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.TypeInsnNode;
@@ -65,6 +68,24 @@ final class VanillaOverlayLeftovers1201 {
                 } else if (in instanceof TypeInsnNode t && t.desc.equals(NATIVE)) {
                     t.desc = SHIM;
                     n++;
+                } else if (in instanceof InvokeDynamicInsnNode indy && indy.bsmArgs != null) {
+                    // a method reference (VanillaGuiOverlay::id) is a handle: the enum's instance methods do not exist on the native layer class
+                    for (int i = 0; i < indy.bsmArgs.length; i++) {
+                        Object arg = indy.bsmArgs[i];
+                        if (arg instanceof Handle h) {
+                            boolean enumShape = h.getOwner().equals(NATIVE)
+                                    && (h.getTag() == Opcodes.H_INVOKEVIRTUAL || h.getTag() == Opcodes.H_INVOKEINTERFACE);
+                            String owner = enumShape ? SHIM : h.getOwner();
+                            String desc = h.getDesc().contains(NATIVE_DESC) ? h.getDesc().replace(NATIVE_DESC, SHIM_DESC) : h.getDesc();
+                            if (!owner.equals(h.getOwner()) || !desc.equals(h.getDesc())) {
+                                indy.bsmArgs[i] = new Handle(h.getTag(), owner, h.getName(), desc, h.isInterface());
+                                n++;
+                            }
+                        } else if (arg instanceof Type t && t.getDescriptor().contains(NATIVE_DESC)) {
+                            indy.bsmArgs[i] = Type.getType(t.getDescriptor().replace(NATIVE_DESC, SHIM_DESC));
+                            n++;
+                        }
+                    }
                 }
             }
         }
