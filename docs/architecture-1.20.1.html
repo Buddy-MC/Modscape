@@ -1,0 +1,580 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>模组盛景 · 1.20.1 模组如何跑在 1.21.1 上</title>
+<style>
+  :root {
+    --bg: #070b10;
+    --panel: #0f1620;
+    --panel-2: #131c28;
+    --line: #233246;
+    --text: #dbe7f3;
+    --muted: #8da2b8;
+    --blue: #5aa9ff;
+    --green: #5ee6a8;
+    --amber: #ffc861;
+    --violet: #b997ff;
+    --red: #ff7b8a;
+    --mono: "Cascadia Code", "JetBrains Mono", Consolas, "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    color: var(--text);
+    background:
+      radial-gradient(1200px 600px at 15% -10%, rgba(90,169,255,.12), transparent 60%),
+      radial-gradient(900px 500px at 90% 0%, rgba(94,230,168,.08), transparent 55%),
+      var(--bg);
+    font: 16px/1.75 "Noto Sans SC", "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 0 22px 80px; }
+  header.hero {
+    padding: 72px 0 36px;
+    border-bottom: 1px solid var(--line);
+    margin-bottom: 36px;
+  }
+  .badge {
+    display: inline-flex; gap: 10px; align-items: center;
+    font: 600 12px/1 var(--mono); letter-spacing: .18em;
+    color: var(--green); text-transform: uppercase;
+    border: 1px solid rgba(94,230,168,.35); border-radius: 999px;
+    padding: 8px 14px; background: rgba(94,230,168,.06);
+  }
+  h1 { font-size: clamp(30px, 4.4vw, 52px); line-height: 1.2; margin: 20px 0 14px; letter-spacing: -.02em; }
+  h1 .accent { color: var(--blue); }
+  .lede { max-width: 820px; color: var(--muted); font-size: 18px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 24px; }
+  .chip {
+    font-size: 13px; color: var(--muted); border: 1px solid var(--line);
+    background: var(--panel); border-radius: 8px; padding: 7px 11px;
+  }
+  nav.toc {
+    display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 26px;
+    font-size: 14px;
+  }
+  nav.toc a { color: var(--muted); text-decoration: none; border-bottom: 1px dashed transparent; }
+  nav.toc a:hover { color: var(--blue); border-bottom-color: var(--blue); }
+  section { margin: 56px 0; }
+  h2 { font-size: 27px; margin: 0 0 8px; letter-spacing: -.01em; }
+  h2 .n {
+    font: 700 13px/1 var(--mono); color: var(--blue);
+    border: 1px solid rgba(90,169,255,.4); border-radius: 6px;
+    padding: 6px 9px; margin-right: 10px; vertical-align: 3px;
+  }
+  h3 { font-size: 19px; margin: 28px 0 10px; }
+  p { margin: 10px 0; }
+  .muted { color: var(--muted); }
+  .grid { display: grid; gap: 14px; }
+  .grid.g3 { grid-template-columns: repeat(3, 1fr); }
+  .grid.g2 { grid-template-columns: repeat(2, 1fr); }
+  .card {
+    background: linear-gradient(180deg, var(--panel), var(--panel-2));
+    border: 1px solid var(--line); border-radius: 14px; padding: 18px 18px 16px;
+  }
+  .card .k { font: 700 11px/1 var(--mono); letter-spacing: .14em; color: var(--blue); text-transform: uppercase; }
+  .card h3 { margin: 10px 0 6px; font-size: 17px; }
+  .card p { margin: 0; color: var(--muted); font-size: 14.5px; }
+  .diagram {
+    background: #0a1017; border: 1px solid var(--line); border-radius: 16px;
+    padding: 10px; overflow-x: auto;
+  }
+  .diagram svg { display: block; width: 100%; min-width: 980px; height: auto; }
+  .legend { display: flex; flex-wrap: wrap; gap: 18px; margin: 12px 4px 0; color: var(--muted); font-size: 13.5px; }
+  .legend .sw { display: inline-block; width: 26px; height: 0; border-top: 3px solid var(--blue); vertical-align: 4px; margin-right: 7px; }
+  .legend .sw.d { border-top-style: dashed; border-top-color: var(--violet); }
+  ol.steps { list-style: none; margin: 18px 0 0; padding: 0; counter-reset: s; }
+  ol.steps li {
+    position: relative; padding: 14px 16px 14px 62px; margin: 10px 0;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+  }
+  ol.steps li::before {
+    counter-increment: s; content: counter(s, decimal-leading-zero);
+    position: absolute; left: 16px; top: 15px;
+    font: 700 13px/1 var(--mono); color: var(--green);
+  }
+  ol.steps b { color: var(--text); }
+  ol.steps .where { font: 12px var(--mono); color: var(--amber); margin-left: 8px; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 14.5px; }
+  th, td { text-align: left; vertical-align: top; padding: 11px 12px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 600; font-size: 13px; letter-spacing: .02em; }
+  td code, p code, li code { font-family: var(--mono); font-size: 13px; color: var(--amber); background: rgba(255,200,97,.07); padding: 2px 6px; border-radius: 5px; }
+  pre {
+    margin: 12px 0; padding: 16px; overflow-x: auto;
+    background: #060a0f; border: 1px solid var(--line); border-radius: 12px;
+    font: 13px/1.7 var(--mono); color: #c8d7e6;
+  }
+  pre .c { color: #6b829a; }
+  pre .g { color: var(--green); }
+  pre .b { color: var(--blue); }
+  pre .a { color: var(--amber); }
+  pre .r { color: var(--red); }
+  .ex { border: 1px solid var(--line); border-radius: 14px; padding: 18px; background: var(--panel); margin: 16px 0; }
+  .ex h3 { margin-top: 0; }
+  .ex .why { color: var(--muted); font-size: 14.5px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .tag { display: inline-block; font: 700 10.5px/1 var(--mono); letter-spacing: .1em; padding: 5px 7px; border-radius: 5px; margin-right: 6px; }
+  .tag.ok { color: var(--green); background: rgba(94,230,168,.08); border: 1px solid rgba(94,230,168,.3); }
+  .tag.no { color: var(--red); background: rgba(255,123,138,.08); border: 1px solid rgba(255,123,138,.3); }
+  .tag.mid { color: var(--amber); background: rgba(255,200,97,.08); border: 1px solid rgba(255,200,97,.3); }
+  footer { border-top: 1px solid var(--line); margin-top: 60px; padding-top: 24px; color: var(--muted); font-size: 14px; }
+  footer a { color: var(--blue); text-decoration: none; }
+  a { color: var(--blue); }
+  @media (max-width: 860px) {
+    .grid.g3, .grid.g2, .two { grid-template-columns: 1fr; }
+    header.hero { padding-top: 48px; }
+  }
+  @media print {
+    body { background: #fff; color: #111; }
+    .diagram, .card, .ex, ol.steps li, pre { background: #fff; border-color: #ccc; }
+    nav.toc { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="hero">
+  <span class="badge">MODSCAPE · 模组盛景</span>
+  <h1>把 <span class="accent">1.20.1 Forge</span> 模组<br>跑在 <span class="accent">1.21.1 NeoForge</span> 上</h1>
+  <p class="lede">
+    不是模拟器，也不是把两个 Minecraft 拼在一起。原理可以压缩成一句话：
+    <strong>在 FML 发现模组之前，先把 1.20.1 的 jar 翻译成一个 1.21.1 能直接加载的 jar。</strong>
+    原 jar 不被修改，翻译结果可以缓存、复现、逐项检查。
+  </p>
+  <div class="chips">
+    <span class="chip">加载前翻译（in-place remap）</span>
+    <span class="chip">原 jar 只读</span>
+    <span class="chip">Mixin 一起重写</span>
+    <span class="chip">缺失符号有软链接</span>
+    <span class="chip">翻译缓存</span>
+    <span class="chip">1.7.10 / 1.12.2 走得是另一套 shim</span>
+  </div>
+  <nav class="toc">
+    <a href="#idea">一句话原理</a>
+    <a href="#diagram">架构图</a>
+    <a href="#boot">启动时序</a>
+    <a href="#passes">翻译管线</a>
+    <a href="#runtime">运行时兼容层</a>
+    <a href="#examples">真实例子</a>
+    <a href="#limits">能做什么 / 不能做什么</a>
+    <a href="#observe">观测与排错</a>
+  </nav>
+</header>
+
+<section id="idea">
+  <h2><span class="n">01</span>一句话原理</h2>
+  <div class="grid g3">
+    <div class="card">
+      <div class="k">Identify</div>
+      <h3>识别</h3>
+      <p>FML 启动时，Loader 抢在官方 mods 目录扫描之前看到每个 jar。读 <code>mods.toml</code>、依赖的
+        <code>forge</code>/<code>minecraft</code> 版本范围、类文件里的 SRG 名，判断它是 1.20.1 Forge 模组还是
+        1.21.1 原生模组。</p>
+    </div>
+    <div class="card">
+      <div class="k">Translate</div>
+      <h3>翻译</h3>
+      <p>对 1.20.1 的 jar 做一整套字节码与资源转换：类名/成员名、方法描述符、API 调用、Forge 类、
+        Mixin 注解与注入点、配方/标签/模型/语言/包格式。翻译后的 jar 才是 FML 看到的“模组文件”。</p>
+    </div>
+    <div class="card">
+      <div class="k">Link</div>
+      <h3>链接</h3>
+      <p>翻译只解决了“名字对得上”。真正运行还需要运行时兼容层：用原生 1.21.1 代码实现 1.20.1 的 Forge API
+        门面、事件总线、注册表、容器能力、JEI 桥等。类加载到哪，helper 就链接到哪。</p>
+    </div>
+  </div>
+
+  <h3>和 1.7.10 / 1.12.2 层的区别</h3>
+  <p class="muted">
+    1.7.10 和 1.12.2 用的是“旧版模拟层”：模组看到的是我们手写的旧版类。1.20.1 这一层不是——它把 1.20.1 的
+    字节码<strong>原地重映射到真实的 1.21.1 类</strong>上（Minecraft 类名、成员名、描述符都改成 1.21.1 的），
+    只有 1.20.1 有、1.21.1 没有的 Forge API 才由运行时门面补上。这让 1.20.1 模组能和原生 1.21.1 模组
+    共用同一套真实世界对象、注册表和渲染管线。
+  </p>
+</section>
+
+<section id="diagram">
+  <h2><span class="n">02</span>架构图</h2>
+  <p class="muted">实线是启动期的数据流，虚线是类加载/运行时链接。左侧输入，右侧是真正进入游戏的路径，底部是运行时兼容层。</p>
+
+  <div class="diagram">
+    <svg viewBox="0 0 1260 790" role="img" aria-label="1.20.1 到 1.21.1 翻译架构图">
+      <defs>
+        <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="#5aa9ff"/>
+        </marker>
+        <marker id="arrd" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="#b997ff"/>
+        </marker>
+      </defs>
+
+      <!-- Stage 1 -->
+      <rect x="24" y="36" width="238" height="330" rx="14" fill="#0f1620" stroke="#233246"/>
+      <text x="44" y="66" fill="#5aa9ff" font-size="13" font-weight="700" font-family="monospace">① 输入 · mods/</text>
+      <rect x="42" y="84" width="202" height="112" rx="10" fill="#131c28" stroke="#2b3d52"/>
+      <text x="56" y="110" fill="#dbe7f3" font-size="14" font-weight="700">1.20.1 Forge jar</text>
+      <text x="56" y="132" fill="#8da2b8" font-size="12">mods.toml · SRG 类名</text>
+      <text x="56" y="151" fill="#8da2b8" font-size="12">Forge 47 / MC 1.20.1</text>
+      <text x="56" y="176" fill="#ffc861" font-size="11" font-family="monospace">bakeries-1.20.1.jar</text>
+      <rect x="42" y="216" width="202" height="112" rx="10" fill="#131c28" stroke="#2b3d52"/>
+      <text x="56" y="242" fill="#dbe7f3" font-size="14" font-weight="700">1.21.1 原生 jar</text>
+      <text x="56" y="264" fill="#8da2b8" font-size="12">NeoForge 21.1</text>
+      <text x="56" y="283" fill="#8da2b8" font-size="12">不翻译，直接放行</text>
+      <text x="56" y="308" fill="#5ee6a8" font-size="11" font-family="monospace">cookery-1.21.1.jar</text>
+      <line x1="244" y1="190" x2="290" y2="190" stroke="#5aa9ff" stroke-width="2.5" marker-end="url(#arr)"/>
+
+      <!-- Stage 2 -->
+      <rect x="292" y="20" width="440" height="362" rx="14" fill="#0f1620" stroke="#3b6ea8" stroke-width="1.5"/>
+      <text x="312" y="50" fill="#5aa9ff" font-size="13" font-weight="700" font-family="monospace">② Loader · 加载前翻译</text>
+      <text x="312" y="72" fill="#8da2b8" font-size="12">LegacyModLocator（IModFileCandidateLocator）</text>
+      <text x="312" y="90" fill="#8da2b8" font-size="12">抢在官方 mods 扫描前 addLocated，提交翻译后的文件</text>
+
+      <g font-size="12.5">
+        <rect x="312" y="106" width="400" height="34" rx="8" fill="#131c28" stroke="#2b3d52"/>
+        <text x="326" y="128" fill="#dbe7f3">1 · 识别版本、依赖、jar-in-jar</text>
+        <rect x="312" y="148" width="400" height="34" rx="8" fill="#131c28" stroke="#2b3d52"/>
+        <text x="326" y="170" fill="#dbe7f3">2 · 类名 / 成员名 / 描述符重映射（SRG→Mojang→1.21.1）</text>
+        <rect x="312" y="190" width="400" height="34" rx="8" fill="#131c28" stroke="#2b3d52"/>
+        <text x="326" y="212" fill="#dbe7f3">3 · 调用改写到 helper；缺失符号换成软链接</text>
+        <rect x="312" y="232" width="400" height="34" rx="8" fill="#131c28" stroke="#2b3d52"/>
+        <text x="326" y="254" fill="#dbe7f3">4 · Mixin 重写（目标 / 注解 / @At / Shadow / 搬移）</text>
+        <rect x="312" y="274" width="400" height="34" rx="8" fill="#131c28" stroke="#2b3d52"/>
+        <text x="326" y="296" fill="#dbe7f3">5 · 数据 / 资源转换（配方、标签、模型、语言、包格式）</text>
+        <rect x="312" y="316" width="400" height="34" rx="8" fill="#131c28" stroke="#2b3d52"/>
+        <text x="326" y="338" fill="#dbe7f3">6 · 输出翻译 jar + 链接/风险/合成报告</text>
+      </g>
+      <line x1="734" y1="200" x2="760" y2="200" stroke="#5aa9ff" stroke-width="2.5" marker-end="url(#arr)"/>
+
+      <!-- Stage 3 -->
+      <rect x="764" y="36" width="228" height="330" rx="14" fill="#0f1620" stroke="#8a6a2a"/>
+      <text x="784" y="66" fill="#ffc861" font-size="13" font-weight="700" font-family="monospace">③ 缓存 · 产物</text>
+      <rect x="782" y="84" width="192" height="74" rx="9" fill="#131c28" stroke="#2b3d52"/>
+      <text x="796" y="107" fill="#dbe7f3" font-size="13" font-weight="700">翻译后的 jar</text>
+      <text x="796" y="127" fill="#8da2b8" font-size="11.5">按 jar 摘要 + 模组集编键</text>
+      <text x="796" y="145" fill="#8da2b8" font-size="11.5">原 jar 从不改写</text>
+      <rect x="782" y="170" width="192" height="74" rx="9" fill="#131c28" stroke="#2b3d52"/>
+      <text x="796" y="193" fill="#dbe7f3" font-size="13" font-weight="700">伴随文件</text>
+      <text x="796" y="213" fill="#8da2b8" font-size="11.5">.links / .risk / .synth</text>
+      <text x="796" y="231" fill="#8da2b8" font-size="11.5">链接与风险可离线检查</text>
+      <rect x="782" y="256" width="192" height="74" rx="9" fill="#131c28" stroke="#2b3d52"/>
+      <text x="796" y="279" fill="#dbe7f3" font-size="13" font-weight="700">运行报告</text>
+      <text x="796" y="299" fill="#8da2b8" font-size="11.5">legacyconnector-report.txt</text>
+      <text x="796" y="317" fill="#8da2b8" font-size="11.5">每个模组一节</text>
+      <line x1="996" y1="200" x2="1020" y2="200" stroke="#5aa9ff" stroke-width="2.5" marker-end="url(#arr)"/>
+
+      <!-- Stage 4 -->
+      <rect x="1022" y="36" width="214" height="330" rx="14" fill="#0f1620" stroke="#2f6b4d"/>
+      <text x="1042" y="66" fill="#5ee6a8" font-size="13" font-weight="700" font-family="monospace">④ FML / NeoForge</text>
+      <g font-size="12.5">
+        <rect x="1040" y="84" width="178" height="52" rx="9" fill="#131c28" stroke="#2b3d52"/>
+        <text x="1054" y="106" fill="#dbe7f3">发现翻译后的 jar</text>
+        <text x="1054" y="124" fill="#8da2b8" font-size="11.5">作为普通 NeoForge 模组</text>
+        <rect x="1040" y="148" width="178" height="52" rx="9" fill="#131c28" stroke="#2b3d52"/>
+        <text x="1054" y="170" fill="#dbe7f3">Mixin 应用</text>
+        <text x="1054" y="188" fill="#8da2b8" font-size="11.5">配置与注入点已重写</text>
+        <rect x="1040" y="212" width="178" height="52" rx="9" fill="#131c28" stroke="#2b3d52"/>
+        <text x="1054" y="234" fill="#dbe7f3">类加载 + 模组构造</text>
+        <text x="1054" y="252" fill="#8da2b8" font-size="11.5">链接到运行时 helper</text>
+        <rect x="1040" y="276" width="178" height="54" rx="9" fill="#131c28" stroke="#2b3d52"/>
+        <text x="1054" y="298" fill="#dbe7f3">Minecraft 1.21.1</text>
+        <text x="1054" y="316" fill="#8da2b8" font-size="11.5">真实类 · 真实注册表</text>
+      </g>
+
+      <!-- Runtime band -->
+      <rect x="24" y="424" width="1212" height="314" rx="16" fill="#0d1420" stroke="#5b3f8a" stroke-width="1.5"/>
+      <text x="46" y="456" fill="#b997ff" font-size="13" font-weight="700" font-family="monospace">⑤ 运行时兼容层 · 原生 1.21.1 代码（不是翻译出来的）</text>
+      <text x="46" y="476" fill="#8da2b8" font-size="12">翻译后的模组调到这里；成员名对不上真实 1.21.1 的地方，在这里用真实 API 实现。</text>
+
+      <g font-size="12.5">
+        <rect x="44" y="494" width="276" height="64" rx="10" fill="#131c28" stroke="#2b3d52"/>
+        <text x="58" y="516" fill="#dbe7f3" font-weight="700">Forge API 门面 / 事件总线</text>
+        <text x="58" y="536" fill="#8da2b8" font-size="11.5">ForgeApi1201 · BusCompat · 事件转发</text>
+        <rect x="336" y="494" width="276" height="64" rx="10" fill="#131c28" stroke="#2b3d52"/>
+        <text x="350" y="516" fill="#dbe7f3" font-weight="700">注册表桥</text>
+        <text x="350" y="536" fill="#8da2b8" font-size="11.5">DeferredRegister / RegistryObject / DeferredHolder</text>
+        <rect x="628" y="494" width="276" height="64" rx="10" fill="#131c28" stroke="#2b3d52"/>
+        <text x="642" y="516" fill="#dbe7f3" font-weight="700">容器与能力</text>
+        <text x="642" y="536" fill="#8da2b8" font-size="11.5">getItems/setItems 桥 · 物品/流体/能量能力</text>
+        <rect x="920" y="494" width="296" height="64" rx="10" fill="#131c28" stroke="#2b3d52"/>
+        <text x="934" y="516" fill="#dbe7f3" font-weight="700">音频 / 食物 / 物品</text>
+        <text x="934" y="536" fill="#8da2b8" font-size="11.5">OggAudioStreamCompat · FoodData · 鱼桶</text>
+
+        <rect x="44" y="570" width="276" height="64" rx="10" fill="#131c28" stroke="#2b3d52"/>
+        <text x="58" y="592" fill="#dbe7f3" font-weight="700">渲染 / UI</text>
+        <text x="58" y="612" fill="#8da2b8" font-size="11.5">精灵钩子 · 覆盖层 id / 句柄 · 模型兼容</text>
+        <rect x="336" y="570" width="276" height="64" rx="10" fill="#131c28" stroke="#2b3d52"/>
+        <text x="350" y="592" fill="#dbe7f3" font-weight="700">JEI 15 → 19 桥</text>
+        <text x="350" y="612" fill="#8da2b8" font-size="11.5">用模组自己的插件，不特判模组</text>
+        <rect x="628" y="570" width="276" height="64" rx="10" fill="#131c28" stroke="#2b3d52"/>
+        <text x="642" y="592" fill="#dbe7f3" font-weight="700">数据包</text>
+        <text x="642" y="612" fill="#8da2b8" font-size="11.5">晚期配方包 · 标签 · 资源回退</text>
+        <rect x="920" y="570" width="296" height="64" rx="10" fill="#131c28" stroke="#2b3d52"/>
+        <text x="934" y="592" fill="#dbe7f3" font-weight="700">诊断</text>
+        <text x="934" y="612" fill="#8da2b8" font-size="11.5">软链接命中 · degraded · 报告</text>
+
+        <rect x="44" y="646" width="1172" height="66" rx="10" fill="#0a1017" stroke="#233246"/>
+        <text x="60" y="670" fill="#8da2b8" font-size="12" font-family="monospace">边界：超出“翻译 + 通用门面”的能力 = 软链接（加载成功、用到时失败）或明确报告；不按模组 id 打补丁。</text>
+        <text x="60" y="692" fill="#6b829a" font-size="11.5" font-family="monospace">翻译层只翻译 Minecraft/Forge 的语言；另一个模组自己的 API 变了，属于下游模组的适配问题。</text>
+      </g>
+
+      <!-- dashed links to runtime -->
+      <path d="M 512 382 C 512 410, 512 410, 512 420" fill="none" stroke="#b997ff" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#arrd)"/>
+      <path d="M 1129 366 C 1129 400, 1129 400, 1129 420" fill="none" stroke="#b997ff" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#arrd)"/>
+      <text x="532" y="404" fill="#b997ff" font-size="11.5">调用指向 helper</text>
+      <text x="1149" y="392" fill="#b997ff" font-size="11.5">类加载时链接</text>
+    </svg>
+  </div>
+  <div class="legend">
+    <span><span class="sw"></span>启动期数据流：jar → 翻译 → 缓存 → FML</span>
+    <span><span class="sw d"></span>运行时链接：翻译后的调用 → 兼容层 helper</span>
+  </div>
+</section>
+
+<section id="boot">
+  <h2><span class="n">03</span>启动时序</h2>
+  <ol class="steps">
+    <li><b>FML 启动，加载 mod 文件候选定位器</b><span class="where">LegacyModLocator</span><br>
+      它以比官方 mods 目录扫描更高的优先级运行，拿到启动上下文，能提前认领 jar，避免 FML 直接以“为旧版 Forge 构建”拒绝。</li>
+    <li><b>逐个检查 mods 目录里的 jar</b><span class="where">LegacyJarInspector / LegacyModDecl</span><br>
+      读 <code>mods.toml</code>、依赖声明和类文件的命名空间。1.20.1 Forge jar 进入翻译；1.21.1 原生 jar 原样放行。</li>
+    <li><b>查翻译缓存</b><span class="where">run/.legacyconnector/cache</span><br>
+      缓存键包含输入 jar 的摘要、模组集和 loader 构建。命中就直接用；没命中就翻译，成功后原子写入，原 jar 不动。</li>
+    <li><b>翻译字节码</b><span class="where">Forge1201Transformer</span><br>
+      在一个管线里完成类/成员重映射、调用改写、Mixin 重写、软链接、最终方法处理、容器桥、数据/资源转换，并收集报告。</li>
+    <li><b>提交翻译后的 jar</b><span class="where">ILaunchContext.addLocated</span><br>
+      FML 把翻译后的 jar 当作一个普通的 NeoForge 模组发现；原 1.20.1 jar 不再进入后续加载流程。</li>
+    <li><b>Mixin 启动</b><span class="where">Mixin1201</span><br>
+      重写后的 mixin 配置、注解、目标、<code>@At</code>、refmap 生效；必要时把处理器搬移到运行时 hook（R 行）。</li>
+    <li><b>模组构造与注册</b><span class="where">Forge 1.20.1 facades</span><br>
+      翻译后的代码调 <code>DeferredRegister</code>、注册事件、能力、网络等；运行时门面把它们接到真实的 NeoForge 1.21.1 上。</li>
+    <li><b>进入游戏</b><span class="where">NeoForge 21.1 / MC 1.21.1</span><br>
+      翻译模组和原生模组共享同一套注册表、世界对象、渲染管线。软链接或降级项在用到时记录到日志/报告。</li>
+  </ol>
+</section>
+
+<section id="passes">
+  <h2><span class="n">04</span>翻译管线：每一步在改什么</h2>
+
+  <table>
+    <thead><tr><th style="width:19%">步骤</th><th>做什么</th><th style="width:27%">典型代码</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><strong>名称与描述符</strong></td>
+        <td>先把 1.20.1 的 SRG 名换成 Mojang 名，再套 1.21.1 的类/成员改名表。方法描述符（参数/返回类型）跟着一起改；
+          构造器签名变了就改成工厂调用。</td>
+        <td><code>mc-classes.tsv</code><br><code>mc-members.tsv</code><br><code>forge-members.tsv</code></td>
+      </tr>
+      <tr>
+        <td><strong>调用改写</strong></td>
+        <td>1.21.1 里方法还在但语义/参数变了，就把调用点重定向到一个 helper。表里每一行是“旧调用 → 新 helper”，
+          有的带参数适配（<code>=args</code>），有的改返回值类型。</td>
+        <td><code>mc-calls.tsv</code><br><code>forge-call-rewrites.tsv</code><br><code>CallRewrites1201</code></td>
+      </tr>
+      <tr>
+        <td><strong>软链接</strong></td>
+        <td>1.21.1 完全没了的符号，替换成“先用默认值/抛异常”的替身，并记录一次。模组仍能加载，只有真正用到这个功能时才失败，
+          而不是整个模组拒绝启动。</td>
+        <td><code>SoftLink1201</code><br><code>SoftLink1201Runtime</code></td>
+      </tr>
+      <tr>
+        <td><strong>Mixin 重写</strong></td>
+        <td>重写注解里的目标类/方法名、<code>@At</code> 目标、选择器签名；处理继承来的 <code>@Shadow</code>；目标被搬家时把处理器
+          提取成运行时 hook。所有记录写进 <code>mixin-hooks.json</code>。</td>
+        <td><code>Mixin1201</code><br>M / A / R / T 行</td>
+      </tr>
+      <tr>
+        <td><strong>数据与资源</strong></td>
+        <td>配方、标签、模型、语言、复数目录、包格式、模型旋转角等按 1.21.1 的结构转换；不可转换的项单独计数并报告。</td>
+        <td><code>DataConverter1201</code><br><code>ResourceCheck</code></td>
+      </tr>
+      <tr>
+        <td><strong>最终方法 / AT</strong></td>
+        <td>1.21.1 把某些方法改成 final 后，模组原本的 override 会失效。为真实被 override 的成员生成
+          <code>public-f</code> access transformer 行，让 JVM 接受。</td>
+        <td><code>FinalOverrides1201</code><br><code>mc-final.index.gz</code></td>
+      </tr>
+      <tr>
+        <td><strong>容器桥</strong></td>
+        <td>1.20.2 起 <code>BaseContainerBlockEntity</code> 把 <code>getItems/setItems</code> 变成抽象方法。给旧容器生成实现：
+          能安全映射时用 <code>Container</code> 的实时视图，否则用真实 <code>NonNullList</code> 存储，避免递归。</td>
+        <td><code>ContainerItems1201</code><br><code>LegacyContainerItems</code></td>
+      </tr>
+      <tr>
+        <td><strong>Jar-in-Jar</strong></td>
+        <td>嵌在里面的 jar（例如库模组）单独翻译、单独提交；父 jar 的依赖关系和事件扇出一起处理。</td>
+        <td><code>LegacyModLocator</code><br>嵌套模组 ID 列表</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="runtime">
+  <h2><span class="n">05</span>运行时兼容层：为什么翻译完还要它</h2>
+  <p class="muted">
+    翻译解决“名字对得上”，但 1.20.1 的很多行为在 1.21.1 已经没有对应实现。运行时层是一组<strong>原生 1.21.1 代码</strong>，
+    由翻译后的调用点直接链接，或者由门面在注册/事件/渲染时接入。
+  </p>
+  <div class="grid g3">
+    <div class="card"><div class="k">API</div><h3>Forge 门面与事件</h3>
+      <p><code>legacyconnector.v1_20_1.ForgeApi1201</code> 等类实现旧版 <code>DeferredRegister</code>、<code>RegistryObject</code>、
+        <code>IForgeRegistry</code>、事件总线、生命周期回调；把旧 Forge 事件转发到 NeoForge 1.21.1 的事件系统。</p></div>
+    <div class="card"><div class="k">Registry</div><h3>注册表桥</h3>
+      <p>旧模组的注册顺序与 1.21.1 不同：门面负责延迟、重放注册事件、把 <code>RegistryObject</code>/<code>DeferredHolder</code>
+        暴露成翻译代码期望的类型。注册失败会进入报告，不静默吞掉。</p></div>
+    <div class="card"><div class="k">Content</div><h3>容器与能力</h3>
+      <p>把旧容器暴露成 NeoForge capability（物品/流体/能量），实现 <code>getItems/setItems</code>、
+        合成/熔炉进度、物品处理；避免“方块能放、界面打不开”。</p></div>
+    <div class="card"><div class="k">Media</div><h3>音频 / 食物 / 物品</h3>
+      <p>Ogg 解码换成 1.21.1 的浮点采样流；食物数据改成 <code>DataComponents.FOOD</code>；鱼桶、刷怪蛋等
+        消失的成员用兼容子类补回。</p></div>
+    <div class="card"><div class="k">Render</div><h3>渲染与 UI</h3>
+      <p>精灵加载钩子、GUI 覆盖层 id/方法句柄、模型与旋转角、物品渲染回调。渲染兼容只做通用适配；
+        模组自己的投影/命中数学坏了不属于这一层。</p></div>
+    <div class="card"><div class="k">JEI</div><h3>JEI 15 → 19</h3>
+      <p>用 1.20.1 JEI 的插件接口驱动 1.21.1 JEI：配方类型、催化剂、信息页都走模组自己的插件，
+        不按模组建专用分类。</p></div>
+  </div>
+</section>
+
+<section id="examples">
+  <h2><span class="n">06</span>把原理放进真实例子里</h2>
+
+  <div class="ex">
+    <h3>例 1：Forge 的三参数工厂没有对应物</h3>
+    <p class="why">1.20.1 的 <code>RegistryObject.create(name, registryName, modid)</code> 在类改名后变成
+      <code>DeferredHolder</code> 的调用，但后者只有两个参数的重载。做法是加一条调用改写，让第三个只用于报错的
+      <code>modid</code> 被丢掉。</p>
+    <pre><span class="c">// 1.20.1 源码（芳园的流体注册）</span>
+DeferredHolder.create(name, registryName, MODID)
+
+<span class="c">// 翻译后</span>
+ForgeApi1201.<span class="b">holderCreate</span>(name, registryName, MODID)
+
+<span class="c">// helper 内部：语义等价，只丢掉标签</span>
+return DeferredHolder.<span class="g">create</span>(registryName, name);</pre>
+  </div>
+
+  <div class="ex">
+    <h3>例 2：1.21.1 把 FoodData.eat 删了</h3>
+    <p class="why">1.20.1 的 <code>FoodData.eat(Item, ItemStack, LivingEntity)</code> 在 1.21.1 不存在。
+      调用点重定向到 <code>MiscCompat.foodDataEat</code>：从 <code>DataComponents.FOOD</code> 读营养值，
+      再调用保留下来的 <code>eat(int, float)</code>。</p>
+    <pre><span class="c">// 翻译前</span>
+foodData.<span class="r">eat</span>(item, stack, entity);
+
+<span class="c">// 翻译后</span>
+MiscCompat.<span class="b">foodDataEat</span>(foodData, item, stack, entity);
+
+<span class="c">// helper</span>
+FoodProperties food = stack.get(DataComponents.FOOD);
+data.eat(food.nutrition(), food.saturation());</pre>
+  </div>
+
+  <div class="ex">
+    <h3>例 3：Record 访问器改名</h3>
+    <p class="why">1.21.1 的 <code>PackMetadataSection</code> 变成了 record，访问器叫 <code>packFormat()</code>。
+      旧代码读 <code>getPackFormat()</code> 时，表里有一条“原地改名”的规则。和它同类的
+      <code>getDescription → description</code> 也走同一条机制。</p>
+    <pre><span class="c">// mc-calls.tsv</span>
+...PackMetadataSection  getPackFormat  ()I  =  <span class="g">packFormat</span>
+
+<span class="c">// 翻译后字节码</span>
+invokevirtual .../PackMetadataSection.<span class="g">packFormat</span>()I</pre>
+  </div>
+
+  <div class="ex">
+    <h3>例 4：容器抽象方法</h3>
+    <p class="why">1.20.2 起 <code>BaseContainerBlockEntity</code> 把 <code>getItems/setItems</code> 变成抽象。
+      翻译器给旧容器生成实现：类自己有安全 <code>getItem</code> 时用实时视图，否则用真实
+      <code>NonNullList</code> 存储。<code>DUP_X1</code> 这样的字节码细节也要处理，否则验证器会拒绝。</p>
+    <pre><span class="c">// 生成的 getItems()（存储模式）</span>
+return <span class="b">LegacyContainerItems.stored</span>(this, this.legacyconnector$items);
+
+<span class="c">// 1.21.1 调用方拿到的仍是 NonNullList&lt;ItemStack&gt;</span></pre>
+  </div>
+
+  <div class="ex">
+    <h3>例 5：Mixin 的目标被搬走了</h3>
+    <p class="why">1.21.1 把精灵加载从 <code>SpriteLoader.loadSprite</code> 移到
+      <code>SpriteResourceLoader.loadSprite</code>。R 行把原来的注入处理器从 mixin 类里提取成运行时 helper，
+      记录在 <code>META-INF/legacyconnector/mixin-hooks.json</code>，由新的目标方法调用。mixin 与 helper 共享静态状态，
+      否则会出现“注入成功但逻辑看不到”的假成功。</p>
+    <pre><span class="c">// mixin-targets.tsv（R 行）</span>
+R  SpriteLoader.loadSprite  →  SpriteResourceLoader.loadSprite  hook: <span class="b">sprite_load</span>
+
+<span class="c">// 翻译后的 mixin 不再声明这个处理器；运行时 hook 接手</span></pre>
+  </div>
+
+  <div class="ex">
+    <h3>例 6：硬链接不存在时</h3>
+    <p class="why">当 1.21.1 完全没有某个类/方法时，软链接会放一个替身：记录一次符号，然后按策略返回默认值或抛异常。
+      这样模组能启动、其他功能可用；报告里能看到“这条软链接被使用了”。这就是为什么界面经常显示
+      “部分可用”，而不是“模组没加载”。</p>
+  </div>
+</section>
+
+<section id="limits">
+  <h2><span class="n">07</span>能做什么 / 不能做什么</h2>
+  <div class="two">
+    <div class="card">
+      <h3><span class="tag ok">可以</span>通用翻译能覆盖</h3>
+      <ul class="muted">
+        <li>Minecraft 1.20.1 → 1.21.1 的类/成员改名、签名变化、record 访问器。</li>
+        <li>Forge 47 → NeoForge 21.1 的注册表、事件、能力、生命周期门面。</li>
+        <li>Mixin 的目标/注解/注入点重写，以及目标搬家时的运行时 hook。</li>
+        <li>配方、标签、模型、语言、资源包格式、模型旋转。</li>
+        <li>1.20.1 JEI 插件接口到 1.21.1 JEI 的桥。</li>
+        <li>缺失符号的软链接：加载成功，局部功能失败并可观测。</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3><span class="tag no">不能</span>超出通用机制的部分</h3>
+      <ul class="muted">
+        <li><strong>另一个模组自己的 API 变了</strong>：1.20.1 附属模组编译时依赖旧版上游，属于下游模组的适配问题，
+          不能按模组 id 加桥。</li>
+        <li><strong>反射/字符串类名/ASM</strong>：只有能识别的模式会被重映射，动态生成的代码可能绕过翻译。</li>
+        <li><strong>原生库/平台相关代码</strong>：JNI、系统调用、旧版 OpenGL 假设。</li>
+        <li><strong>模组自己的渲染/投影/命中数学</strong>：翻译层不会读心，也不会为某个界面写专用补丁。</li>
+        <li><strong>已被删除且无等价 API 的功能</strong>：软链接只能保证“不拖垮整个模组”，不能凭空实现。</li>
+        <li><strong>反编译/重打包别人的 jar</strong>：不做“修好的副本”，只使用上游自己的新版构建。</li>
+      </ul>
+    </div>
+  </div>
+  <p class="muted" style="margin-top:14px">
+    判断标准很简单：修的是<em>通用机制</em>（重映射表、API 门面、Mixin 规则、数据包转换、JEI 桥），还是
+    <em>某个模组的一条路径</em>？前者可以进层，后者不做。
+  </p>
+</section>
+
+<section id="observe">
+  <h2><span class="n">08</span>观测与排错</h2>
+  <div class="grid g3">
+    <div class="card"><div class="k">Report</div><h3>每个模组一节</h3>
+      <p><code>run/logs/legacyconnector-report.txt</code>：翻译了多少类、多少调用被改写、Mixin 选择器精确/重签/搬移/丢弃、
+        数据转换计数、未解析链接、软链接、事件订阅提示。先看这里，再看 <code>latest.log</code>。</p></div>
+    <div class="card"><div class="k">Degraded</div><h3>运行时降级</h3>
+      <p>软链接真正被执行、Mixin 没注入、覆盖层没应用等，都会以 <code>LegacyConnector/Degraded</code> 记录；
+        这是“加载成功但功能坏了”的主要证据。</p></div>
+    <div class="card"><div class="k">Cache</div><h3>翻译缓存</h3>
+      <p>缓存按 jar 摘要 + 模组集 + loader 构建编键。改过 loader/重映射表后要删
+        <code>run/.legacyconnector/cache</code>，否则会继续用旧翻译——这是最容易误判的坑之一。</p></div>
+  </div>
+</section>
+
+<footer>
+  <p>这是 <strong>模组盛景（Modscape）</strong> 1.20.1 通道的架构说明。更细的规则见：
+    <a href="wiki/Architecture.md">Architecture</a> ·
+    <a href="wiki/Mixin-Translation-1.20.1.md">Mixin translation</a> ·
+    <a href="wiki/Legacy-1.20.1-Estimate.md">Legacy 1.20.1 estimate</a> ·
+    <a href="wiki/Cache-and-Redistribution.md">Cache and redistribution</a>。
+  </p>
+  <p class="muted">页面为静态 HTML，无外部依赖；可以直接离线打开。</p>
+</footer>
+
+</div>
+</body>
+</html>
