@@ -34,6 +34,7 @@ final class Forge1201Client {
             NeoForge.EVENT_BUS.addListener(Forge1201Client::onKeyInput);
         }
         PalladiumFlightDebugCompat.logClientBootstrap(flightDiagnosticsEnabled);
+        org.kylepitcock.legacyconnector.v1_20_1.migrate.LegacySpriteHooks.warmUp();
 
         NeoForge.EVENT_BUS.addListener(Forge1201Client::onClientTickPre);
         NeoForge.EVENT_BUS.addListener(Forge1201Client::onClientTickPost);

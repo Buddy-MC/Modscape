@@ -55,10 +55,15 @@ public final class InjectionRepair {
 
     /** What the proof found, summed over the mod. */
     public static final class Counts {
+        /** A handler whose target moved to another class, to be called by a runtime hook (R rows). */
+        public record Hook(String className, String methodName, String descriptor, String type) {}
+
         public int exact;
         public int repaired;
         public int dropped;
         public int unproven;
+        public int relocated;
+        public final List<Hook> hooks = new ArrayList<>();
         public int atExact;
         public int atRepaired;
         public int atDropped;
@@ -71,7 +76,7 @@ public final class InjectionRepair {
 
         public String summary() {
             return exact + " injection selector(s) exact in 1.21.1, " + repaired + " re-signed for added parameters, " + dropped + " dropped (target gone or not repairable), "
-                    + unproven + " not provable (kept); @At targets: " + atExact + " exact, " + atRepaired + " repaired, " + atDropped + " dropped";
+                    + relocated + " relocated to runtime hook(s), " + unproven + " not provable (kept); @At targets: " + atExact + " exact, " + atRepaired + " repaired, " + atDropped + " dropped";
         }
     }
 
@@ -152,6 +157,50 @@ public final class InjectionRepair {
     private static boolean repairHandler(ClassNode node, MethodNode handler, List<AnnotationNode> injectors, List<String> hosts, HostIndex idx,
             Map<AnnotationNode, List<String>> hints, Counts counts) {
         String id = node.name + "." + handler.name + simple(handler.desc);
+        // R rows: an injector whose target moved to another class is turned into a runtime hook instead of being proved against this one.
+        Set<AnnotationNode> hooked = new java.util.HashSet<>();
+        Type[] handlerArgs = Type.getArgumentTypes(handler.desc);
+        int callback = HandlerResigner.callbackIndex(handlerArgs);
+        if (callback > 0 && (handler.access & Opcodes.ACC_STATIC) != 0) {
+            List<Type> captured = Arrays.asList(handlerArgs).subList(0, callback);
+            for (AnnotationNode a : injectors) {
+                List<Object> methods = stringList(a, "method");
+                if (methods == null || methods.isEmpty()) continue;
+                List<TargetRemap.Relocation> found = new ArrayList<>();
+                boolean all = true;
+                for (Object o : methods) {
+                    if (!(o instanceof String text)) { all = false; break; }
+                    Matcher m = SELECTOR.matcher(text);
+                    if (!m.matches()) { all = false; break; }
+                    String ownerPart = m.group(1);
+                    String name = m.group(2);
+                    List<String> owners = ownerPart != null ? List.of(ownerPart.substring(1, ownerPart.length() - 1)) : hosts;
+                    TargetRemap.Relocation rel = null;
+                    for (String owner : owners) {
+                        rel = TargetRemap.relocation(owner, name, captured);
+                        if (rel != null) break;
+                    }
+                    if (rel == null) { all = false; break; }
+                    found.add(rel);
+                }
+                if (!all || found.isEmpty()) continue;
+                for (int i = 0; i < methods.size(); i++) {
+                    TargetRemap.Relocation rel = found.get(i);
+                    counts.notes.add("Mixin " + id + ": injection into " + methods.get(i) + " moved to " + rel.newOwner() + "."
+                            + rel.newName() + " through a runtime hook (" + rel.hook() + ")");
+                }
+                counts.hooks.add(new Counts.Hook(node.name, handler.name, handler.desc, found.get(0).hook()));
+                counts.relocated++;
+                hooked.add(a);
+                // Mixin rejects non-private static methods in a mixin class; keep the handler private and let the
+                // runtime hook call it through setAccessible(true).
+            }
+        }
+        if (!hooked.isEmpty()) {
+            if (handler.invisibleAnnotations != null) handler.invisibleAnnotations.removeAll(hooked);
+            if (handler.visibleAnnotations != null) handler.visibleAnnotations.removeAll(hooked);
+            injectors.removeAll(hooked);
+        }
         // pass 1: judge every selector and @At; the handler is re-signed once, so all repairs of it must agree on the inserted parameters
         record Item(AnnotationNode a, List<Object> methods, List<Outcome> outcomes) {}
         List<Item> items = new ArrayList<>();
@@ -181,7 +230,7 @@ public final class InjectionRepair {
             resign = false;
             conflict = true;
         }
-        boolean changed = false;
+        boolean changed = !hooked.isEmpty();
         List<AnnotationNode> dead = new ArrayList<>();
         Map<AnnotationNode, TargetRemap.Entry> remaps = new IdentityHashMap<>();
         for (Item it : items) {

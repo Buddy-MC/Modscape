@@ -1103,6 +1103,55 @@ public final class Forge1201Transformer {
         if (shaderFiles[0] > 0) result.notes.add("Core shaders given the 1.20.1 fog_distance overload: " + shaderFiles[0] + " file(s)");
         FunctionConverter1201.Stats functionStats = new FunctionConverter1201.Stats();
         outResources = new LinkedHashMap<>(FunctionConverter1201.convertAll(outResources, functionStats));
+        if (!mixinStats.repair.hooks.isEmpty()) {
+            // A mixin class cannot be loaded as an ordinary class (Mixin marks it invalid, and it rejects a non-private
+            // static handler). Copy the class without @Mixin into a helper and make the handler public static; the
+            // runtime hook loads that helper instead.
+            List<org.kylepitcock.legacyconnector.loader.transform.mixin1201.InjectionRepair.Counts.Hook> runtimeHooks = new ArrayList<>();
+            for (org.kylepitcock.legacyconnector.loader.transform.mixin1201.InjectionRepair.Counts.Hook hook : mixinStats.repair.hooks) {
+                ClassNode original = nodeByName.get(hook.className());
+                if (original == null) {
+                    runtimeHooks.add(hook);
+                    continue;
+                }
+                // Mixin refuses to load any class inside a configured mixin package; put the helper in a sibling package
+                // and remap the class's own references so its fields/methods resolve to the helper, not the mixin class.
+                String helperName = original.name.contains("/mixin/")
+                        ? original.name.replace("/mixin/", "/legacyhook/")
+                        : "legacyconnector/hooks/" + original.name.substring(original.name.lastIndexOf('/') + 1);
+                if (!outClasses.containsKey(helperName + ".class")) {
+                    ClassNode helper = new ClassNode();
+                    original.accept(helper);
+                    if (helper.invisibleAnnotations != null) helper.invisibleAnnotations.removeIf(a -> "Lorg/spongepowered/asm/mixin/Mixin;".equals(a.desc));
+                    if (helper.visibleAnnotations != null) helper.visibleAnnotations.removeIf(a -> "Lorg/spongepowered/asm/mixin/Mixin;".equals(a.desc));
+                    for (MethodNode m : helper.methods) {
+                        if (m.name.equals(hook.methodName()) && m.desc.equals(hook.descriptor())) {
+                            m.access = (m.access & ~(org.objectweb.asm.Opcodes.ACC_PRIVATE | org.objectweb.asm.Opcodes.ACC_PROTECTED))
+                                    | org.objectweb.asm.Opcodes.ACC_PUBLIC | org.objectweb.asm.Opcodes.ACC_STATIC;
+                        }
+                    }
+                    org.objectweb.asm.ClassWriter cw = new org.objectweb.asm.ClassWriter(0);
+                    helper.accept(new org.objectweb.asm.commons.ClassRemapper(cw,
+                            new org.objectweb.asm.commons.SimpleRemapper(original.name, helperName)));
+                    outClasses.put(helperName + ".class", cw.toByteArray());
+                }
+                runtimeHooks.add(new org.kylepitcock.legacyconnector.loader.transform.mixin1201.InjectionRepair.Counts.Hook(
+                        helperName, hook.methodName(), hook.descriptor(), hook.type()));
+            }
+            JsonObject hookRoot = new JsonObject();
+            for (org.kylepitcock.legacyconnector.loader.transform.mixin1201.InjectionRepair.Counts.Hook hook : runtimeHooks) {
+                JsonArray arr = hookRoot.has(hook.type()) ? hookRoot.getAsJsonArray(hook.type()) : new JsonArray();
+                JsonObject entry = new JsonObject();
+                entry.addProperty("class", hook.className());
+                entry.addProperty("method", hook.methodName());
+                entry.addProperty("desc", hook.descriptor());
+                arr.add(entry);
+                hookRoot.add(hook.type(), arr);
+            }
+            outResources.put("META-INF/legacyconnector/mixin-hooks.json",
+                    new com.google.gson.Gson().toJson(hookRoot).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            result.notes.add("Runtime mixin hooks: " + runtimeHooks.size() + " relocated handler(s)");
+        }
         if (functionStats.changedFiles > 0) {
             String functionNote = "Legacy 1.20.1 command functions migrated: " + functionStats.changedFiles
                     + " function file(s), " + functionStats.rewrittenCommands + " command line(s)";
