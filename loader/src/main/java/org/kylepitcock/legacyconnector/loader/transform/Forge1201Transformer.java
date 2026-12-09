@@ -880,6 +880,8 @@ public final class Forge1201Transformer {
             hookHelper.put(original.name, hookHelperName(original.name));
             hookState.put(original.name, sharedStaticFields(original));
         }
+        int containerItems = ContainerItems1201.apply(nodes, hierarchy);
+        if (containerItems > 0) result.notes.add("Container block entities given the 1.21.1 getItems/setItems view of their 1.20.1 container: " + containerItems + " class(es)");
         // the soft link runs when every class of the jar has been migrated: references to the mod's own members are judged by their final declarations
         for (ClassNode node : nodes) {
             if (AlienEvoMolang1201.dropLegacyRollSinceClass(node.name)) {
