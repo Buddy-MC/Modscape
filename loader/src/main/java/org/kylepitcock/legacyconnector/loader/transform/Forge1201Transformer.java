@@ -1081,6 +1081,7 @@ public final class Forge1201Transformer {
         }
         java.util.Set<String> openedMembers = PrivateAccess1201.lines(nodes, hierarchy);
         for (String c : shape.opened) openedMembers.add("public-f " + c);
+        openedMembers.addAll(FinalOverrides1201.lines(nodes, hierarchy));
         if (shape.converted > 0) result.notes.add("Class shape: " + shape.converted + " class(es) implementing BlockSource (a record in 1.21.1) now extend it and answer through their own getters");
         for (String u : shape.unconverted) result.notes.add("Class shape: " + u + " implements BlockSource (a record in 1.21.1) and extends another class; it cannot be converted and will not load");
         if (!openedMembers.isEmpty()) {

@@ -108,6 +108,32 @@ public final class McMembers1201 {
         return s != null && s.contains(nameAndDesc);
     }
 
+    private static SoftReference<Map<String, Set<String>>> finals = new SoftReference<>(null);
+
+    /**
+     * The final methods of a class that a subclass could override ({@code name+desc}), or null when the class is not in
+     * the index. A 1.20.1 mod class that overrides one cannot link against 1.21.1 (LivingEntity.eat became final).
+     */
+    public static synchronized Set<String> finalMethods(String owner) {
+        if (testOverride != null) return null;
+        Map<String, Set<String>> m = finals.get();
+        if (m == null) {
+            m = new HashMap<>();
+            try (InputStream raw = ForwardStage.D_1201.open("mc-final.index.gz")) {
+                if (raw == null) return null;
+                BufferedReader r = new BufferedReader(new InputStreamReader(new GZIPInputStream(raw), StandardCharsets.UTF_8));
+                for (String l = r.readLine(); l != null; l = r.readLine()) {
+                    int tab = l.indexOf('\t');
+                    if (tab > 0) m.put(l.substring(0, tab), split(l.substring(tab + 1)));
+                }
+            } catch (IOException e) {
+                throw new IllegalStateException("Corrupt mc-final.index.gz", e);
+            }
+            finals = new SoftReference<>(m);
+        }
+        return m.get(owner);
+    }
+
     private static SoftReference<Map<String, Members>> hiddenIndex = new SoftReference<>(null);
 
     /** The private and package-private members of a game class (methods {@code name+desc}; fields {@code name:desc}, {@code #f} suffix when final); null when it has none. */

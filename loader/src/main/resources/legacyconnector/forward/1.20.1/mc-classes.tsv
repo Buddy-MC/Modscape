@@ -158,3 +158,5 @@ com/mojang/blaze3d/vertex/BufferBuilder$SortState	org/kylepitcock/legacyconnecto
 # 2026-11-24 table audit (tools/dev/audit_1201_tables.py, loader Mc1201TablesAuditTest): classes the version index moved or renamed that ATM 9 jars name
 net/minecraft/client/resources/model/ModelBakery$BlockStateDefinitionException	net/minecraft/client/resources/model/BlockStateModelLoader$BlockStateDefinitionException
 net/minecraft/client/renderer/chunk/ChunkRenderDispatcher$CompiledChunk	net/minecraft/client/renderer/chunk/SectionRenderDispatcher$CompiledSection
+# 1.21.1 decodes Vorbis to float samples (JOrbisAudioStream); this compat class keeps the 1.20.1 byte-oriented API
+com/mojang/blaze3d/audio/OggAudioStream	org/kylepitcock/legacyconnector/v1_20_1/migrate/OggAudioStreamCompat

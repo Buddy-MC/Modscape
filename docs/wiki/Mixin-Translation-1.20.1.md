@@ -23,6 +23,7 @@ targets changed shape:
 | Target method moved to another class | 1.20.1 `SpriteLoader.loadSprite` → 1.21.1 `SpriteResourceLoader.loadSprite` | `R` row: handler relocated to a runtime hook |
 | A type's class relationship changed | `ModelResourceLocation` no longer extends `ResourceLocation` | `T` row: adapter helper |
 | Refmap would remap Mojang names to SRG | translated jars shipping `mixin.refmap.json` | files dropped at translation |
+| A `@Shadow` member moved to a superclass | 1.21.1 moved `getRandom()` from `LivingEntity` to `Entity` | shadow retargeted to the declaring superclass |
 
 The central proof lives in `transform/mixin1201/InjectionRepair` and `TargetRemap`; `transform/mixin1201/Mrl1201` is the
 one table-driven bytecode pass that reads a `T` row today.
@@ -118,6 +119,10 @@ translation as descriptor hints (`Refmaps`), only the output copy is dropped.
 - Re-sign a handler for parameters added to a target (`M`), including converting a `CallbackInfoReturnable` for a target
   that became `void`, and rebuild old functional types (`bakeModels(BiFunction)` from `TextureGetter`).
 - Rewrite `@At` call targets (`A`), and rewrite model-map keys/casts for `ModelResourceLocation` (`T` + `Mrl1201`).
+- Retarget an inherited `@Shadow` member (field or method) to the superclass that declares it in 1.21.1. Mixin only
+  searches the target class itself, so the shadow declaration is removed and the mixin's own references name the
+  declaring superclass (a virtual call through it is the same call after the merge; a `super.` call meant that
+  implementation anyway). A shadow 1.21.1 has nowhere is reported and the mixin is dropped instead of crashing.
 - Report every drop: the degraded report (`logs/legacyconnector-degraded.txt`) names the mod and the count
   (the per-injection target detail and the solver's notes are in the run log); the layer's mixin audit counts
   applied/not-applied injectors of the layer itself.

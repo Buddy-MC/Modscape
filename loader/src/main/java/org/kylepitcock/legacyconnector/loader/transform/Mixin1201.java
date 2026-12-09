@@ -83,7 +83,7 @@ final class Mixin1201 {
 
         String summary() {
             return mixinClasses + " mixin class(es), " + stringsMoved + " annotation name(s) moved to 1.21.1, " + requireRemoved + " injector requirement(s) relaxed, " + localsRelaxed + " local capture(s) set to FAILSOFT (a vanilla method whose locals changed skips that injection with a Mixin warning naming the mod's mixin), " + dropped.size()
-                    + " mixin(s) dropped (target missing in 1.21.1); target proof: " + repair.summary() + ", " + membersRenamed + " member name(s) renamed, " + shadowsRetargeted + " inherited @Shadow field(s) retargeted to the declaring superclass, " + unusedShadowsRemoved + " @Shadow member(s) 1.21.1 lacks removed (unused, or with the injectors that used them)";
+                    + " mixin(s) dropped (target missing in 1.21.1); target proof: " + repair.summary() + ", " + membersRenamed + " member name(s) renamed, " + shadowsRetargeted + " inherited @Shadow member(s) retargeted to the declaring superclass, " + unusedShadowsRemoved + " @Shadow member(s) 1.21.1 lacks removed (unused, or with the injectors that used them)";
         }
     }
 
@@ -150,6 +150,7 @@ final class Mixin1201 {
             }
         }
         st.shadowsRetargeted += retargetInheritedShadowFields(node, targets, h);
+        st.shadowsRetargeted += retargetInheritedShadowMethods(node, targets, h);
         st.unusedShadowsRemoved += removeUnusedMissingShadows(node, targets, h, st.repair.notes);
         st.repair.dropped += (int) st.repair.notes.stream().filter(n -> n.startsWith("Mixin " + node.name + ": injector ")).count();
         String shadow = missingShadow(node, targets, h);
@@ -435,6 +436,54 @@ final class Mixin1201 {
         }
         node.fields.removeIf(f -> owners.containsKey(f.name + ":" + f.desc) && (hasShadow(f.invisibleAnnotations) || hasShadow(f.visibleAnnotations)));
         return owners.size();
+    }
+
+    /**
+     * The same retarget for {@code @Shadow} methods 1.21.1 moved into a superclass (a mod's {@code getRandom} went from
+     * {@code LivingEntity} to {@code Entity}): Mixin only searches the target class itself. The shadow declaration is
+     * removed and the mixin's own calls name the declaring superclass; a virtual call through it is the same call after
+     * the merge, and a {@code super.} call meant the implementation in that superclass anyway.
+     */
+    static int retargetInheritedShadowMethods(ClassNode node, List<String> targets, Mc1201Hierarchy h) {
+        if (targets.size() != 1) return 0;
+        String target = targets.get(0);
+        if (!target.startsWith("net/minecraft/") || McMembers1201.get(target) == null) return 0;
+        McMembers1201.Members own = McMembers1201.get(target);
+        java.util.Map<String, String> owners = new java.util.HashMap<>(); // method name + desc -> declaring superclass
+        for (MethodNode m : node.methods) {
+            if (!hasShadow(m.invisibleAnnotations) && !hasShadow(m.visibleAnnotations)) continue;
+            if (shadowHasPrefix(m.invisibleAnnotations) || shadowHasPrefix(m.visibleAnnotations)) continue;
+            String key = m.name + m.desc;
+            if (own.methods().contains(key)) continue;
+            String declaring = null;
+            for (String s : h.supers(target)) {
+                declaring = declaringMethodClass(s, key, h, new java.util.HashSet<>());
+                if (declaring != null) break;
+            }
+            if (declaring != null && declaring.startsWith("net/minecraft/")) owners.put(key, declaring);
+        }
+        if (owners.isEmpty()) return 0;
+        for (MethodNode m : node.methods) {
+            for (org.objectweb.asm.tree.AbstractInsnNode in : m.instructions.toArray()) {
+                if (!(in instanceof org.objectweb.asm.tree.MethodInsnNode mi) || !mi.owner.equals(node.name)) continue;
+                String declaring = owners.get(mi.name + mi.desc);
+                if (declaring != null) mi.owner = declaring;
+            }
+        }
+        node.methods.removeIf(m -> owners.containsKey(m.name + m.desc) && (hasShadow(m.invisibleAnnotations) || hasShadow(m.visibleAnnotations)));
+        return owners.size();
+    }
+
+    private static String declaringMethodClass(String owner, String methodKey, Mc1201Hierarchy h, java.util.Set<String> seen) {
+        if (owner.startsWith("java/") || !seen.add(owner)) return null;
+        McMembers1201.Members mm = McMembers1201.get(owner);
+        if (mm == null) return null;
+        if (mm.methods().contains(methodKey)) return owner;
+        for (String s : h.supers(owner)) {
+            String r = declaringMethodClass(s, methodKey, h, seen);
+            if (r != null) return r;
+        }
+        return null;
     }
 
     private static String declaringClass(String owner, String fieldKey, Mc1201Hierarchy h, java.util.Set<String> seen) {

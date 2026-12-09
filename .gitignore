@@ -6,6 +6,7 @@ build/
 # Local game/test directories - never commit mod jars, worlds or caches
 run/
 run-*/
+/logs/
 test-mods/
 test-mods2/
 test-mods-*/
