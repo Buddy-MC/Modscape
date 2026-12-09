@@ -26,6 +26,7 @@ technical documentation; the [README](../../README.md) has installation and the 
 | [Compatibility and status](Compatibility-and-Status.md) | Status per legacy version, known issues, reading the report |
 | [Development](Development.md) | Building, testing, project layout |
 | [Mixin audit](Mixin-Audit.md) | Every mixin of the layer checked against the performance mods (Sodium, FerriteCore, ModernFix, C2ME...): rules for new mixins |
+| [Mixin translation (1.20.1)](Mixin-Translation-1.20.1.md) | What the loader can and cannot rewrite in a 1.20.1 mixin: M/A/R/T rows, relocated handlers and shared state, type adapters, refmaps |
 | [Gameplay test log](Gameplay-Test-Log.md) | What has been exercised in a real client, per version |
 | [Addon API](Addon-API.md) | Writing addons for legacy mods |
 | [Legacy 1.20.1 estimate](Legacy-1.20.1-Estimate.md) | Effort, approach options and risks for supporting 1.20.1 Forge (and Sinytra) mods |
