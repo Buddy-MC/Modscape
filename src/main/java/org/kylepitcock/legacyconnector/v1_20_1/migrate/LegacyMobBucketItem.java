@@ -53,6 +53,11 @@ public class LegacyMobBucketItem extends MobBucketItem {
         return new LegacyMobBucketItem(entityType, fluid, emptySound, properties);
     }
 
+    /** 1.20.1 {@code MobBucketItem.getFishType()}: 1.21.1 keeps the entity type private (the item reads it only when emptying). */
+    public EntityType<?> getFishType() {
+        return entityType.get();
+    }
+
     @Override
     protected void playEmptySound(Player player, LevelAccessor level, BlockPos pos) {
         SoundEvent sound = emptySound.get();
