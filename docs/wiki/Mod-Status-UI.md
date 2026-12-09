@@ -4,6 +4,12 @@ A client-only screen, opened with **M**, that answers "did this mod load, was it
 problem is it?" for a hybrid pack (native 1.21.1 mods + translated 1.20.1 mods). Read-only: it never changes the
 layer or a mod, and it contains no per-mod branch — every row comes from a report or an event. Back to [Home](Home.md).
 
+**Status (2026-12-09): milestone 1 implemented.** M opens the screen (the pause menu has a button too); the list can be
+searched; Overview / Problems / Raw report are built from the loader's per-jar report; strings exist in `en_us` and
+`zh_cn`. The report is written inside the translated jar and as `<translated jar>.report.json` beside it (the cache
+pruner keeps the sidecar; the runtime reads it first). Milestone 2 (live events, Mixins / Data / Registrations tabs,
+the Alt+M rebind action, `/legacyconnector status`) is **not** implemented yet.
+
 ## 1. Goals and non-goals
 
 Goals:
@@ -78,8 +84,10 @@ Non-goals:
 ## 4. Static data: the translation report
 
 The loader writes `META-INF/legacyconnector/report.json` into every translated jar (next to
-`mixin-hooks.json`). The runtime reads it from the mod file the loader serves; native mods get only `ModList`
-metadata. Bounded: all counts exact, detail lists truncated (for example the first 50 symbols per kind).
+`mixin-hooks.json`) and the same bytes to `<translated jar>.report.json` beside the cached jar. The cache pruner keeps
+the sidecar with `.links`/`.synth`/`.risk`; the runtime reads the sidecar first and falls back to the entry inside the
+jar. Native mods get only `ModList` metadata. Bounded: all counts exact, detail lists truncated (for example the first
+50 symbols per kind).
 
 ```json
 {
@@ -177,8 +185,8 @@ No problem text may contain a mod-specific workaround.
 
 ## 9. Phases and acceptance
 
-- **M1 — foundation.** Key mapping + `LegacyStatusScreen` skeleton + `report.json` emission/read + Overview, Problems
-  (static) and Raw tabs; mod list and search; pause-menu entry.
+- **M1 — foundation (done 2026-12-09).** Key mapping + `LegacyStatusScreen` skeleton + `report.json` emission/read +
+  Overview, Problems (static) and Raw tabs; mod list and search; pause-menu entry.
   *Acceptance:* with the current hybrid pack, M opens the screen; native and translated mods are listed; translated
   mods show class/unresolved/soft-link/mixin/data counts; no crash when no legacy mod is installed; opening is
   instantaneous (no frame-time spike).

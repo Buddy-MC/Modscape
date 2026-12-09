@@ -746,6 +746,9 @@ public final class LegacyModLocator implements IModFileCandidateLocator {
                         long start = System.nanoTime();
                         LegacyJarTransformer.Result result = pool.take(jar, out, jarPeers);
                         result.demand.write(demandFile);
+                        Path reportFile = out.resolveSibling(out.getFileName() + ".report.json");
+                        Files.write(reportFile, org.kylepitcock.legacyconnector.loader.transform.TranslationReport1201.json(jar, result));
+                        keep.add(reportFile);
                         rebuiltCoremodTargets.add(jar.path);
                         LOG.info("Legacy Connector: translated {} ({} classes, {} JDK fixes, {} virtual fields, {} synthesized API classes) in {} ms",
                                 jar.fileName(), result.classes, result.compatRedirects, result.virtualFieldRedirects,
@@ -775,6 +778,7 @@ public final class LegacyModLocator implements IModFileCandidateLocator {
                     keep.add(linkReport);
                     keep.add(demandFile);
                     keep.add(riskFile);
+                    keep.add(out.resolveSibling(out.getFileName() + ".report.json"));
                     RiskyMods.Summary risk = RiskyMods.read(riskFile);
                     if (risk != null) risky.add(RiskyMods.entry(jar, risk));
                     if (risk != null) {
@@ -1283,6 +1287,7 @@ public final class LegacyModLocator implements IModFileCandidateLocator {
     /** Translations of removed or updated mods would otherwise pile up forever. */
     static void retainCachedTranslation(Path jar, Set<Path> keep) {
         keep.addAll(sharedParts(jar).values());
+        keep.add(jar.resolveSibling(jar.getFileName() + ".report.json"));
     }
 
     static void pruneCache(Path cacheDir, Set<Path> keep) {

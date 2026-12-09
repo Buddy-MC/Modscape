@@ -42,6 +42,7 @@ final class Forge1201Client {
         modBus.addListener(Forge1201Client::onClientSetup);
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGH, Forge1201Client::onLayerPre);
         NeoForge.EVENT_BUS.addListener(EventPriority.LOW, Forge1201Client::onLayerPost);
+        org.kylepitcock.legacyconnector.v1_20_1.ui.StatusUi.init(modBus);
     }
 
     private static void onKeyInput(InputEvent.Key event) {

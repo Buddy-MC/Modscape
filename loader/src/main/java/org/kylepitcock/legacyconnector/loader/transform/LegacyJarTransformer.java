@@ -41,7 +41,7 @@ public final class LegacyJarTransformer {
      * Format number written into a translated jar's provenance file. It is NOT part of the cache key and needs no bump when the loader's
      * output changes: the key holds a content hash of the loader build ({@code loader-build-id.txt}), which changes with every loader change.
      */
-    public static final int TRANSFORMER_VERSION = 282;
+    public static final int TRANSFORMER_VERSION = 283;
     /** Names the legacy coremod plugin class of a translated jar. */
     public static final String COREMOD_RESOURCE = "META-INF/legacyconnector-coremod.txt";
 
@@ -810,7 +810,11 @@ public final class LegacyJarTransformer {
         org.kylepitcock.legacyconnector.loader.Provenance.addManifest(outManifest.getMainAttributes(), jar, originalSha);
         outResources.put(org.kylepitcock.legacyconnector.loader.Provenance.RESOURCE,
                 org.kylepitcock.legacyconnector.loader.Provenance.json(jar, originalSha, TRANSFORMER_VERSION));
+        byte[] report = TranslationReport1201.json(jar, result);
+        outResources.put(TranslationReport1201.RESOURCE, report);
         write(output, outManifest, outClasses, outResources);
+        // Beside the jar as well: the cache pruner keeps it with .links/.synth, and the status screen reads it from there.
+        Files.write(output.resolveSibling(output.getFileName() + ".report.json"), report);
         return result;
     }
 
