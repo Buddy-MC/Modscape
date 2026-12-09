@@ -18,7 +18,7 @@ import org.lwjgl.glfw.GLFW;
  */
 public final class LegacyStatusScreen extends Screen {
     private static final int ROW = 22;
-    private static final int LINE = 10;
+    private static final int LINE = 11;
     private static final int WHITE = 0xFFE6EEF7;
     private static final int TEXT = 0xFFD6E2EF;
     private static final int GRAY = 0xFF8DA2B8;
@@ -36,6 +36,8 @@ public final class LegacyStatusScreen extends Screen {
     private String conflict;
     private int selected;
     private int tab;
+    /** 0 = translated only (default), 1 = native only, 2 = all. */
+    private int typeFilter;
     private double listScroll;
     private double detailScroll;
     private int detailMax;
@@ -69,6 +71,8 @@ public final class LegacyStatusScreen extends Screen {
         String query = search == null ? "" : search.getValue().trim().toLowerCase(Locale.ROOT);
         filtered.clear();
         for (StatusReport report : reports) {
+            if (typeFilter == 0 && !report.translated) continue;
+            if (typeFilter == 1 && report.translated) continue;
             if (query.isEmpty()
                     || report.displayName().toLowerCase(Locale.ROOT).contains(query)
                     || report.modId().toLowerCase(Locale.ROOT).contains(query)
@@ -100,8 +104,30 @@ public final class LegacyStatusScreen extends Screen {
         return Mth.clamp(width / 3, 180, 300);
     }
 
+    private int chipsTop() {
+        return headerBottom() + 4;
+    }
+
     private int listTop() {
-        return headerBottom() + 6;
+        return chipsTop() + 20;
+    }
+
+    private String[] chipLabels() {
+        return new String[] {
+                Component.translatable("legacyconnector.status.filter.translated").getString(),
+                Component.translatable("legacyconnector.status.filter.native").getString(),
+                Component.translatable("legacyconnector.status.filter.all").getString()};
+    }
+
+    private int[] chipStarts() {
+        String[] labels = chipLabels();
+        int[] starts = new int[labels.length];
+        int x = listX();
+        for (int i = 0; i < labels.length; i++) {
+            starts[i] = x;
+            x += font.width(labels[i]) + 16;
+        }
+        return starts;
     }
 
     private int detailX() {
@@ -130,7 +156,8 @@ public final class LegacyStatusScreen extends Screen {
         super.renderBackground(graphics, mouseX, mouseY, partialTick);
         graphics.fill(0, 0, width, height, 0xF20A0F15);
         graphics.drawString(font, title.getString(), 16, 12, WHITE, false);
-        graphics.drawString(font, "MC 1.21.1 · NeoForge · " + (loading ? "…" : reports.size() + " mods"),
+        graphics.drawString(font, loading ? "…" : Component.translatable("legacyconnector.status.header",
+                net.minecraft.SharedConstants.getCurrentVersion().getName(), filtered.size(), reports.size()).getString(),
                 16, 26, GRAY, false);
         if (conflict != null) {
             graphics.drawString(font, Component.translatable("legacyconnector.status.keyconflict", conflict).getString(),
@@ -141,6 +168,7 @@ public final class LegacyStatusScreen extends Screen {
                     16, 44 + (conflict != null ? 18 : 0), RED, false);
         }
 
+        renderChips(graphics, mouseX, mouseY);
         graphics.fill(listX() - 4, listTop() - 4, listX() + listWidth() + 4, bottom(), PANEL);
         renderList(graphics, mouseX, mouseY);
         renderTabs(graphics, mouseX, mouseY);
@@ -163,6 +191,21 @@ public final class LegacyStatusScreen extends Screen {
         if (search != null && !search.isFocused() && search.getValue().isEmpty()) {
             graphics.drawString(font, Component.translatable("legacyconnector.status.search").getString(),
                     search.getX() + 6, search.getY() + 5, GRAY, false);
+        }
+    }
+
+    private void renderChips(GuiGraphics graphics, int mouseX, int mouseY) {
+        String[] labels = chipLabels();
+        int[] starts = chipStarts();
+        for (int i = 0; i < labels.length; i++) {
+            int width = font.width(labels[i]) + 12;
+            boolean active = i == typeFilter;
+            boolean hovered = mouseX >= starts[i] && mouseX <= starts[i] + width
+                    && mouseY >= chipsTop() && mouseY <= chipsTop() + 16;
+            graphics.fill(starts[i], chipsTop(), starts[i] + width, chipsTop() + 16,
+                    active ? 0x883B82F6 : hovered ? 0x44FFFFFF : PANEL);
+            graphics.drawString(font, labels[i], starts[i] + 6, chipsTop() + 4,
+                    active ? WHITE : hovered ? TEXT : GRAY, false);
         }
     }
 
@@ -227,24 +270,36 @@ public final class LegacyStatusScreen extends Screen {
         StatusReport report = current();
         if (report == null) return;
         List<Line> lines = lines(report);
-        int height = bottom() - contentTop();
-        int lineHeight = LINE;
-        int max = Math.max(0, lines.size() * lineHeight - height);
+        int visibleHeight = bottom() - contentTop();
+        int max = Math.max(0, lines.size() * LINE - visibleHeight);
         detailMax = max;
         if (detailScroll > max) detailScroll = max;
         if (detailScroll < 0) detailScroll = 0;
-        int start = (int) (detailScroll / lineHeight);
+        int start = (int) (detailScroll / LINE);
+        int labelWidth = labelWidth();
         graphics.enableScissor(detailX(), contentTop(), width - 8, bottom());
         for (int i = start; i < lines.size(); i++) {
-            int y = contentTop() + (i - start) * lineHeight;
+            int y = contentTop() + (i - start) * LINE;
             if (y > bottom()) break;
             Line line = lines.get(i);
-            graphics.drawString(font, line.text(), detailX(), y, line.color(), false);
+            if (line.label() == null) {
+                graphics.drawString(font, line.text(), detailX(), y, line.color(), false);
+            } else {
+                if (!line.label().isEmpty()) {
+                    graphics.fill(detailX() - 4, y - 2, detailX() + detailWidth(), y + LINE - 2, 0x12FFFFFF);
+                    graphics.drawString(font, line.label(), detailX(), y, GRAY, false);
+                }
+                graphics.drawString(font, line.text(), detailX() + labelWidth, y, line.color(), false);
+            }
         }
         graphics.disableScissor();
     }
 
-    private record Line(String text, int color) {
+    private record Line(String label, String text, int color) {
+    }
+
+    private int labelWidth() {
+        return Mth.clamp(detailWidth() / 4, 76, 110);
     }
 
     private List<Line> lines(StatusReport report) {
@@ -257,86 +312,163 @@ public final class LegacyStatusScreen extends Screen {
         return lines;
     }
 
-    private void overview(StatusReport report, List<Line> lines) {
-        lines.add(new Line(report.displayName() + "  ("
-                + (report.translated ? Component.translatable("legacyconnector.status.translated").getString()
-                : Component.translatable("legacyconnector.status.native").getString()) + ")", WHITE));
-        lines.add(new Line("id: " + report.modId() + "   version: " + report.version(), GRAY));
-        lines.add(new Line("", GRAY));
-        if (!report.translated) {
-            wrapped(lines, "Native 1.21.1 build: no translation report.", GRAY);
+    private String t(String key, Object... args) {
+        return Component.translatable(key, args).getString();
+    }
+
+    private void section(List<Line> lines, String title) {
+        lines.add(new Line(null, "", GRAY));
+        lines.add(new Line(null, title, BLUE));
+    }
+
+    private void text(List<Line> lines, String text, int color) {
+        if (text.isEmpty()) {
+            lines.add(new Line(null, "", color));
             return;
         }
-        lines.add(new Line(Component.translatable("legacyconnector.status.overview.source").getString()
-                + ": " + report.sourceVersion + "   " + Component.translatable("legacyconnector.status.overview.file").getString()
-                + ": " + report.fileName, TEXT));
-        lines.add(new Line(Component.translatable("legacyconnector.status.overview.classes").getString() + ": " + report.classes, TEXT));
-        lines.add(new Line(Component.translatable("legacyconnector.status.overview.softlinks").getString() + ": " + report.softLinked
-                + "   " + Component.translatable("legacyconnector.status.overview.unresolved").getString() + ": " + report.unresolved,
-                report.unresolved > 0 ? RED : report.softLinked > 0 ? AMBER : GREEN));
+        for (String wrapped : wrapText(text, Math.max(40, detailWidth()))) lines.add(new Line(null, wrapped, color));
+    }
+
+    private void bullet(List<Line> lines, String text, int color) {
+        List<String> wrapped = wrapText("• " + text, Math.max(40, detailWidth()));
+        for (int i = 0; i < wrapped.size(); i++) {
+            lines.add(new Line(null, i == 0 ? wrapped.get(i) : "  " + wrapped.get(i), color));
+        }
+    }
+
+    private void row(List<Line> lines, String label, String value, int color) {
+        int width = Math.max(40, detailWidth() - labelWidth());
+        List<String> wrapped = wrapText(value, width);
+        if (wrapped.isEmpty()) {
+            lines.add(new Line(label, "", color));
+            return;
+        }
+        for (int i = 0; i < wrapped.size(); i++) lines.add(new Line(i == 0 ? label : "", wrapped.get(i), color));
+    }
+
+    private void overview(StatusReport report, List<Line> lines) {
+        section(lines, t("legacyconnector.status.overview.basic"));
+        row(lines, t("legacyconnector.status.overview.name"), report.displayName(), WHITE);
+        row(lines, "ID", report.modId(), TEXT);
+        row(lines, t("legacyconnector.status.overview.version"), report.version(), TEXT);
+        row(lines, t("legacyconnector.status.overview.type"), report.translated
+                        ? t("legacyconnector.status.type.translated", report.sourceVersion)
+                        : t("legacyconnector.status.type.native"),
+                report.translated ? BLUE : GRAY);
+        row(lines, t("legacyconnector.status.overview.file"), report.fileName, TEXT);
+        if (!report.translated) {
+            section(lines, t("legacyconnector.status.overview.status"));
+            text(lines, t("legacyconnector.status.overview.no_report"), GRAY);
+            return;
+        }
+        section(lines, t("legacyconnector.status.overview.translation"));
+        row(lines, t("legacyconnector.status.overview.classes"), String.valueOf(report.classes), TEXT);
+        row(lines, t("legacyconnector.status.overview.softlinks"), String.valueOf(report.softLinked),
+                report.softLinked > 0 ? AMBER : GREEN);
+        row(lines, t("legacyconnector.status.overview.unresolved"), String.valueOf(report.unresolved),
+                report.unresolved > 0 ? RED : GREEN);
         if (report.mods.size() > 1) {
-            lines.add(new Line("", GRAY));
-            lines.add(new Line(Component.translatable("legacyconnector.status.overview.mods").getString() + ":", TEXT));
-            for (StatusReport.ModEntry mod : report.mods) {
-                lines.add(new Line("  " + mod.id() + "  " + mod.name() + "  " + mod.version(), GRAY));
-            }
+            section(lines, t("legacyconnector.status.overview.mods"));
+            for (StatusReport.ModEntry mod : report.mods) bullet(lines, mod.id() + "  " + mod.name() + "  " + mod.version(), GRAY);
         }
         if (!report.notes.isEmpty()) {
-            lines.add(new Line("", GRAY));
-            lines.add(new Line(Component.translatable("legacyconnector.status.overview.notes").getString() + " (" + report.notes.size() + ")", BLUE));
-            for (String note : report.notes) wrapped(lines, "  " + note, GRAY);
+            section(lines, t("legacyconnector.status.overview.notes") + " (" + report.notes.size() + ")");
+            text(lines, t("legacyconnector.status.overview.notes_hint"), GRAY);
+            int shown = 0;
+            for (String note : report.notes) {
+                if (shown++ >= 10) break;
+                bullet(lines, note, GRAY);
+            }
+            if (report.notes.size() > 10) {
+                text(lines, t("legacyconnector.status.overview.more_notes", report.notes.size() - 10), GRAY);
+            }
         }
     }
 
     private void problems(StatusReport report, List<Line> lines) {
         if (!report.translated) {
-            lines.add(new Line("Native 1.21.1 build: no translation report.", GRAY));
+            text(lines, t("legacyconnector.status.problems.native_hint"), GRAY);
             return;
         }
-        boolean any = false;
-        if (report.unresolved > 0) {
-            any = true;
-            lines.add(new Line(Component.translatable("legacyconnector.status.problems.unresolved").getString()
-                    + ": " + report.unresolved, RED));
-        }
+        section(lines, t("legacyconnector.status.problems.summary"));
+        row(lines, t("legacyconnector.status.problems.unresolved"), String.valueOf(report.unresolved),
+                report.unresolved > 0 ? RED : GREEN);
+        row(lines, t("legacyconnector.status.problems.softlink"), String.valueOf(report.softLinked),
+                report.softLinked > 0 ? AMBER : GREEN);
+        if (report.unresolved > 0) text(lines, t("legacyconnector.status.problems.report_hint"), GRAY);
         if (report.softLinked > 0) {
-            any = true;
-            lines.add(new Line(Component.translatable("legacyconnector.status.problems.softlink").getString()
-                    + ": " + report.softLinked, AMBER));
-            for (String symbol : report.softSymbols) wrapped(lines, "  " + symbol, TEXT);
+            section(lines, t("legacyconnector.status.problems.symbols"));
+            text(lines, t("legacyconnector.status.problems.softlink_hint"), GRAY);
+            int shown = 0;
+            for (String symbol : report.softSymbols) {
+                if (shown++ >= 30) break;
+                bullet(lines, symbol, TEXT);
+            }
+            if (report.softSymbols.size() > 30) {
+                text(lines, t("legacyconnector.status.problems.more", report.softSymbols.size() - 30), GRAY);
+            }
             if (!report.softMixinSymbols.isEmpty()) {
-                lines.add(new Line("  mixin: " + report.softMixinSymbols.size(), AMBER));
-                for (String symbol : report.softMixinSymbols) wrapped(lines, "    " + symbol, GRAY);
+                section(lines, t("legacyconnector.status.problems.mixin_symbols") + " (" + report.softMixinSymbols.size() + ")");
+                int mixinShown = 0;
+                for (String symbol : report.softMixinSymbols) {
+                    if (mixinShown++ >= 20) break;
+                    bullet(lines, symbol, GRAY);
+                }
             }
         }
-        if (!any) lines.add(new Line(Component.translatable("legacyconnector.status.problems.none").getString(), GREEN));
+        if (report.unresolved == 0 && report.softLinked == 0) {
+            lines.add(new Line(null, "", GREEN));
+            text(lines, "✔ " + t("legacyconnector.status.problems.none"), GREEN);
+        }
     }
 
     private void raw(StatusReport report, List<Line> lines) {
         if (!report.translated || report.rawJson.isEmpty()) {
-            lines.add(new Line(Component.translatable("legacyconnector.status.raw.empty").getString(), GRAY));
+            text(lines, t("legacyconnector.status.raw.empty"), GRAY);
             return;
         }
-        for (String row : report.rawJson.split("\n", -1)) wrapped(lines, row, GRAY);
+        text(lines, t("legacyconnector.status.raw.hint"), GRAY);
+        lines.add(new Line(null, "", GRAY));
+        for (String row : report.rawJson.split("\n", -1)) text(lines, row, GRAY);
     }
 
-    private void wrapped(List<Line> lines, String text, int color) {
-        int width = Math.max(40, detailWidth());
-        if (text.isEmpty()) {
-            lines.add(new Line("", color));
-            return;
-        }
-        StringBuilder line = new StringBuilder();
-        for (String word : text.split(" ")) {
-            String candidate = line.isEmpty() ? word : line + " " + word;
-            if (font.width(candidate) > width && !line.isEmpty()) {
-                lines.add(new Line(line.toString(), color));
-                line = new StringBuilder(word);
-            } else {
-                line = new StringBuilder(candidate);
+    private List<String> wrapText(String text, int width) {
+        List<String> out = new ArrayList<>();
+        for (String paragraph : text.split("\\n", -1)) {
+            if (paragraph.isEmpty()) {
+                out.add("");
+                continue;
             }
+            StringBuilder current = new StringBuilder();
+            for (String word : paragraph.split(" ")) {
+                String candidate = current.isEmpty() ? word : current + " " + word;
+                if (font.width(candidate) <= width) {
+                    current = new StringBuilder(candidate);
+                    continue;
+                }
+                if (current.length() > 0) {
+                    out.add(current.toString());
+                    current.setLength(0);
+                }
+                if (font.width(word) <= width) {
+                    current = new StringBuilder(word);
+                    continue;
+                }
+                // A single token longer than the column (a symbol, a file name): split it by characters.
+                StringBuilder chunk = new StringBuilder();
+                for (int i = 0; i < word.length(); i++) {
+                    char c = word.charAt(i);
+                    if (font.width(chunk.toString() + c) > width && chunk.length() > 0) {
+                        out.add(chunk.toString());
+                        chunk.setLength(0);
+                    }
+                    chunk.append(c);
+                }
+                if (chunk.length() > 0) out.add(chunk.toString());
+            }
+            if (current.length() > 0) out.add(current.toString());
         }
-        lines.add(new Line(line.toString(), color));
+        return out;
     }
 
     private double maxListScroll() {
@@ -347,6 +479,18 @@ public final class LegacyStatusScreen extends Screen {
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (super.mouseClicked(mouseX, mouseY, button)) return true;
         if (button != 0) return false;
+        if (mouseY >= chipsTop() && mouseY <= chipsTop() + 16) {
+            int[] starts = chipStarts();
+            String[] labels = chipLabels();
+            for (int i = 0; i < starts.length; i++) {
+                if (mouseX >= starts[i] && mouseX <= starts[i] + font.width(labels[i]) + 12) {
+                    typeFilter = i;
+                    applyFilter();
+                    detailScroll = 0;
+                    return true;
+                }
+            }
+        }
         if (mouseX >= listX() && mouseX <= listX() + listWidth() && mouseY >= listTop() && mouseY <= bottom()) {
             int index = (int) ((mouseY - listTop() + listScroll) / ROW);
             if (index >= 0 && index < filtered.size()) {

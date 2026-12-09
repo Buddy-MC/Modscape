@@ -5,8 +5,9 @@ problem is it?" for a hybrid pack (native 1.21.1 mods + translated 1.20.1 mods).
 layer or a mod, and it contains no per-mod branch — every row comes from a report or an event. Back to [Home](Home.md).
 
 **Status (2026-12-09): milestone 1 implemented.** M opens the screen (the pause menu has a button too); the list can be
-searched; Overview / Problems / Raw report are built from the loader's per-jar report; strings exist in `en_us` and
-`zh_cn`. The report is written inside the translated jar and as `<translated jar>.report.json` beside it (the cache
+searched and is filtered by T (translated), N (native) or All, defaulting to translated only; Overview / Problems /
+Raw report are built from the loader's per-jar report, with aligned label/value rows and Chinese labels; strings exist
+in `en_us` and `zh_cn`. The report is written inside the translated jar and as `<translated jar>.report.json` beside it (the cache
 pruner keeps the sidecar; the runtime reads it first). Milestone 2 (live events, Mixins / Data / Registrations tabs,
 the Alt+M rebind action, `/legacyconnector status`) is **not** implemented yet.
 
@@ -64,8 +65,9 @@ Non-goals:
 +--------------------------------------------------------------------------------------+
 ```
 
-- Left: mod list with name, mod id, version, a **native/translated** badge and a severity icon; filter chips
-  (`All`, `Problems`, `Translated`) and a search box (name/id). Selection shows the detail pane.
+- Left: mod list with name, mod id, a **native/translated** (N/T) badge and a severity icon; filter chips
+  **T translated / N native / All** (default T translated only) and a search box (name/id). Selection shows the
+  detail pane.
 - Right tabs:
   - **Overview**: source version, translated jar/cache path, cache hit/stale, class count, unresolved/soft-link
     counts, registration counts, JEI recipe count (when in a world), late recipe pack file count, health summary.
