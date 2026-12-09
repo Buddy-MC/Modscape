@@ -63,6 +63,11 @@ public final class TargetRemap {
 
     private static final Map<String, Entry> METHODS = new HashMap<>();
     private static final Map<String, String[]> AT = new HashMap<>();
+    /** Moved methods (R rows): the old target and the new owner/method, plus the runtime hook that will call the handler. */
+    private static final Map<String, Relocation> RELOCATED = new HashMap<>();
+
+    /** A method that moved to another class (R row). */
+    public record Relocation(String oldDesc, String newOwner, String newName, String newDesc, String hook) {}
     private static boolean loaded;
     private static final String CALLBACK_INFO = "org/spongepowered/asm/mixin/injection/callback/CallbackInfo";
     private static final String CALLBACK_INFO_RETURNABLE = "org/spongepowered/asm/mixin/injection/callback/CallbackInfoReturnable";
@@ -83,6 +88,7 @@ public final class TargetRemap {
                 if (f[0].equals("M")) METHODS.put(f[1] + "." + f[2] + f[3], new Entry(f[4], List.of(f[5].split(",")), f.length > 6 ? f[6].trim() : "",
                         f.length > 7 && !f[7].isBlank() ? List.of(f[7].trim().split(",")) : List.of()));
                 else if (f[0].equals("A")) AT.put(f[1] + "." + f[2] + f[3], new String[] {f[4], f[5]});
+                else if (f[0].equals("R") && f.length >= 8) RELOCATED.put(f[1] + "." + f[2], new Relocation(f[3], f[4], f[5], f[6], f[7]));
             }
         } catch (IOException e) {
             throw new IllegalStateException(e);
@@ -122,6 +128,20 @@ public final class TargetRemap {
         load();
         String[] n = AT.get(owner + "." + name + oldDesc);
         return n == null ? null : n[0] + n[1];
+    }
+
+    /**
+     * The relocation of {@code owner.name} when the handler's captured parameters are exactly the old target's parameters, or null.
+     * The handler was written against the old method; a runtime hook will call it at the new location.
+     */
+    public static synchronized Relocation relocation(String owner, String name, List<Type> handlerArgs) {
+        load();
+        Relocation r = RELOCATED.get(owner + "." + name);
+        if (r == null) return null;
+        Type[] old = Type.getArgumentTypes(r.oldDesc());
+        if (old.length != handlerArgs.size()) return null;
+        for (int i = 0; i < old.length; i++) if (!old[i].equals(handlerArgs.get(i))) return null;
+        return r;
     }
 
     /**
