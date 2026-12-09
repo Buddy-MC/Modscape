@@ -53,4 +53,13 @@ public final class LegacyContainerItems extends NonNullList<ItemStack> {
         int n = Math.min(container.getContainerSize(), items.size());
         for (int i = 0; i < n; i++) container.setItem(i, items.get(i));
     }
+
+    /**
+     * The generated {@code getItems()} of a container that does not override {@code getItem} itself: 1.20.1 kept the
+     * items in the base class, so a live view that calls {@code getItem} would loop (RandomizableContainerBlockEntity's
+     * {@code getItem} calls {@code super.getItem}, which reads {@code getItems()}). Such a class owns a real list instead.
+     */
+    public static NonNullList<ItemStack> stored(Container container, NonNullList<ItemStack> items) {
+        return items != null ? items : NonNullList.withSize(container.getContainerSize(), ItemStack.EMPTY);
+    }
 }
