@@ -17,6 +17,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.SpriteContents;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.Resource;
+import net.minecraft.server.packs.resources.ResourceMetadata;
 import net.neoforged.fml.ModList;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -33,6 +34,11 @@ public final class LegacySpriteHooks {
     private static final String MANIFEST = "META-INF/legacyconnector/mixin-hooks.json";
     private static volatile List<Method> hooks;
     private static final java.util.concurrent.atomic.AtomicBoolean FIRST_APPLY = new java.util.concurrent.atomic.AtomicBoolean();
+    private static final java.util.concurrent.atomic.AtomicBoolean FIRST_FAILURE = new java.util.concurrent.atomic.AtomicBoolean();
+    /** The old handler reads only the animation metadata; a sprite already produced by the new pipeline needs no stream. */
+    private static final Resource EMPTY_RESOURCE = new Resource(null,
+            () -> InputStream.nullInputStream(),
+            () -> ResourceMetadata.EMPTY);
 
     private LegacySpriteHooks() {
     }
@@ -47,7 +53,11 @@ public final class LegacySpriteHooks {
                 SpriteContents next = cir.getReturnValue();
                 if (next != null) value = next;
             } catch (Throwable t) {
-                LOG.warn("A relocated sprite-load hook failed in {}", hook.getDeclaringClass().getName(), t);
+                if (FIRST_FAILURE.compareAndSet(false, true)) {
+                    LOG.warn("A relocated sprite-load hook failed in " + hook.getDeclaringClass().getName(), t);
+                } else {
+                    LOG.debug("A relocated sprite-load hook failed in " + hook.getDeclaringClass().getName(), t);
+                }
             }
         }
         return value;
@@ -60,10 +70,16 @@ public final class LegacySpriteHooks {
 
     /** Applies the relocated handlers to every loaded sprite (the 1.21.1 per-sprite suppliers produce the list). */
     public static List<SpriteContents> applyAll(List<SpriteContents> contents) {
-        if (FIRST_APPLY.compareAndSet(false, true)) LOG.info("Sprite load hook reached runSpriteSuppliers ({} sprite(s))", contents.size());
         if (hooks().isEmpty()) return contents;
+        if (FIRST_APPLY.compareAndSet(false, true)) LOG.info("Sprite load hook reached runSpriteSuppliers ({} sprite(s))", contents.size());
+        int changed = 0;
         List<SpriteContents> out = new ArrayList<>(contents.size());
-        for (SpriteContents c : contents) out.add(apply(c.name(), null, c));
+        for (SpriteContents c : contents) {
+            SpriteContents next = apply(c.name(), EMPTY_RESOURCE, c);
+            if (next != c) changed++;
+            out.add(next);
+        }
+        LOG.info("Sprite hooks: {} of {} sprite(s) processed", changed, contents.size());
         return out;
     }
 

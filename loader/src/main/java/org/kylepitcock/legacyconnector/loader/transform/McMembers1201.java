@@ -61,8 +61,16 @@ public final class McMembers1201 {
         return p;
     }
 
+    /**
+     * Client-only classes the member index does not carry (it is built from the server classes). They exist in the
+     * 1.21.1 client; the soft link must not replace their uses with a fail stand-in. Calls are rewritten by the
+     * {@code mc-calls.tsv} rows where the signature changed.
+     */
+    private static final Set<String> CLIENT_KNOWN = Set.of(
+            "net/minecraft/client/renderer/texture/SpriteContents");
+
     public static boolean hasClass(String owner) {
-        return get(owner) != null;
+        return CLIENT_KNOWN.contains(owner) || get(owner) != null;
     }
 
     private static Set<String> split(String s) {

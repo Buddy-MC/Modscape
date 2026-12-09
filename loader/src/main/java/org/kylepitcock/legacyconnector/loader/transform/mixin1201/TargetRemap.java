@@ -68,6 +68,11 @@ public final class TargetRemap {
 
     /** A method that moved to another class (R row). */
     public record Relocation(String oldDesc, String newOwner, String newName, String newDesc, String hook) {}
+
+    /** A changed type/hierarchy (T row): old type, new type and the runtime adapter that answers the old view. */
+    public record TypeAdapter(String oldType, String newType, String helper) {}
+
+    private static final Map<String, TypeAdapter> TYPES = new HashMap<>();
     private static boolean loaded;
     private static final String CALLBACK_INFO = "org/spongepowered/asm/mixin/injection/callback/CallbackInfo";
     private static final String CALLBACK_INFO_RETURNABLE = "org/spongepowered/asm/mixin/injection/callback/CallbackInfoReturnable";
@@ -84,11 +89,13 @@ public final class TargetRemap {
             for (String line; (line = r.readLine()) != null; ) {
                 if (line.isBlank() || line.startsWith("#")) continue;
                 String[] f = line.split("\t", -1);
-                if (f.length < 6) continue;
-                if (f[0].equals("M")) METHODS.put(f[1] + "." + f[2] + f[3], new Entry(f[4], List.of(f[5].split(",")), f.length > 6 ? f[6].trim() : "",
+                // T rows have four columns, every other row at least six
+                if (f.length < 4) continue;
+                if (f[0].equals("M") && f.length >= 6) METHODS.put(f[1] + "." + f[2] + f[3], new Entry(f[4], List.of(f[5].split(",")), f.length > 6 ? f[6].trim() : "",
                         f.length > 7 && !f[7].isBlank() ? List.of(f[7].trim().split(",")) : List.of()));
-                else if (f[0].equals("A")) AT.put(f[1] + "." + f[2] + f[3], new String[] {f[4], f[5]});
+                else if (f[0].equals("A") && f.length >= 6) AT.put(f[1] + "." + f[2] + f[3], new String[] {f[4], f[5]});
                 else if (f[0].equals("R") && f.length >= 8) RELOCATED.put(f[1] + "." + f[2], new Relocation(f[3], f[4], f[5], f[6], f[7]));
+                else if (f[0].equals("T") && f.length >= 4) TYPES.put(f[1], new TypeAdapter(f[1], f[2], f[3]));
             }
         } catch (IOException e) {
             throw new IllegalStateException(e);
@@ -128,6 +135,12 @@ public final class TargetRemap {
         load();
         String[] n = AT.get(owner + "." + name + oldDesc);
         return n == null ? null : n[0] + n[1];
+    }
+
+    /** The type adapter for an old type, or null. */
+    public static synchronized TypeAdapter type(String oldType) {
+        load();
+        return TYPES.get(oldType);
     }
 
     /**

@@ -201,6 +201,15 @@ class Mixin1201TargetRemapTest implements Opcodes {
     }
 
     @Test
+    void typeRowsLoadTheAdapter() {
+        TargetRemap.TypeAdapter t = TargetRemap.type("net/minecraft/client/resources/model/ModelResourceLocation");
+        assertNotNull(t, "T row for ModelResourceLocation");
+        assertEquals("net/minecraft/client/resources/model/ModelResourceLocation", t.oldType());
+        assertEquals("net/minecraft/resources/ResourceLocation", t.newType());
+        assertEquals("ModelLocationCompat.id", t.helper());
+    }
+
+    @Test
     void everyRowOfTheTableResolvesAgainstTheIndex() throws Exception {
         int rows = 0;
         try (BufferedReader r = new BufferedReader(new InputStreamReader(

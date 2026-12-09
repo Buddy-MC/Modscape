@@ -124,4 +124,14 @@ public final class MixinTargetCompat {
     public static void upload(com.mojang.blaze3d.vertex.MeshData mesh) {
         if (mesh != null) com.mojang.blaze3d.vertex.BufferUploader.draw(mesh);
     }
+
+    /**
+     * 1.20.1's {@code ModelBakery.bakeModels(BiFunction<ResourceLocation, Material, TextureAtlasSprite>)}: 1.21.1 passes a
+     * {@link net.minecraft.client.resources.model.ModelBakery.TextureGetter} instead.
+     */
+    public static java.util.function.BiFunction<net.minecraft.resources.ResourceLocation, net.minecraft.client.resources.model.Material, net.minecraft.client.renderer.texture.TextureAtlasSprite>
+            textureGetterAsBiFunction(net.minecraft.client.resources.model.ModelBakery.TextureGetter getter) {
+        return (location, material) -> getter.get(
+                net.minecraft.client.resources.model.ModelResourceLocation.standalone(location), material);
+    }
 }

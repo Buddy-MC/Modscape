@@ -131,4 +131,9 @@ public final class ModelLocationCompat {
     public static LegacyModelResourceLocation constant(ModelResourceLocation m) {
         return legacyLocation(m);
     }
+
+    /** The ResourceLocation view of a modern model location (the T row adapter for direct ModelBakery map keys). */
+    public static ResourceLocation id(Object location) {
+        return location instanceof ModelResourceLocation m ? m.id() : (ResourceLocation) location;
+    }
 }

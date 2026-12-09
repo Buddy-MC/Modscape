@@ -92,6 +92,8 @@ import org.objectweb.asm.commons.ClassRemapper;
 import org.objectweb.asm.commons.Remapper;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.FieldInsnNode;
+import org.objectweb.asm.tree.FieldNode;
 import org.objectweb.asm.tree.LdcInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 
@@ -662,6 +664,8 @@ public final class Forge1201Transformer {
             } else {
                 mixinResigned = Mixin1201.apply(node, srg, hierarchy, Mc1201Tables.get(), mixinStats);
             }
+            int mrlChanges = org.kylepitcock.legacyconnector.loader.transform.mixin1201.Mrl1201.apply(node);
+            if (mrlChanges > 0) result.notes.add("ModelResourceLocation compatibility: " + mrlChanges + " bytecode change(s) in " + node.name);
             migrated.put(node, vertexBridges + mixinResigned + viaCalls + changed.total() + palladiumChanges + palladiumAddonPackChange
                     + palladiumWidgetButtonChange + palladiumMixinChange + palladiumCrossbowChange + palladiumCrossbowApiChange + palladiumLootChange
                     + palladiumAccessoryScreenChange + palladiumAddonPackCheckboxChange
@@ -678,7 +682,8 @@ public final class Forge1201Transformer {
                     + alienEvoBufferingGlowConsumerChange + alienEvoNoopRenderBufferChange
                     + alienEvoDynamicColorParticleRenderTypeChange + alienEvoBoneAnchorsChange
                     + alienEvoBeamAbilityParticlesChange + alienEvoSuperheroFlightControllerChange
-                    + alienEvoMolangChange + alienEvoGeckoMixinChange + alienEvoGeckoRenderLayerChange + alienEvoGeckoExceptionChange);
+                    + alienEvoMolangChange + alienEvoGeckoMixinChange + alienEvoGeckoRenderLayerChange + alienEvoGeckoExceptionChange
+                    + mrlChanges);
         }
         if (mapper.authlibPropertyMethodReferences > 0) {
             result.notes.add("Authlib 1.20.1 Property JavaBean getters migrated to the 1.21.1 record accessors: "
@@ -862,6 +867,19 @@ public final class Forge1201Transformer {
         Mixin1201.redirectStandIns(nodes, mixinStats);
         if (!plan.isEmpty()) for (ClassNode node : nodes) isolate(node);
         if (ownUnit) for (ClassNode node : nodes) renameInjectorHandlers(node, VER.id().replaceAll("[^a-z0-9]", ""));
+        // A relocated handler (R row) moves into a helper copy of its mixin class, but the handlers that stayed behind
+        // keep reading the mixin class's static fields — and Mixin merges those into the target class. Both sides must
+        // see one copy of that state, so the helper owns it: the helper's fields become public, and the mixin class's
+        // remaining code reads them from the helper. (<clinit> stays alone: it initializes the mixin class's own copy
+        // that Mixin merges, and the helper's own <clinit> initializes the shared one.)
+        Map<String, String> hookHelper = new HashMap<>();
+        Map<String, Set<String>> hookState = new HashMap<>();
+        for (var hook : mixinStats.repair.hooks) {
+            ClassNode original = nodeByName.get(hook.className());
+            if (original == null) continue;
+            hookHelper.put(original.name, hookHelperName(original.name));
+            hookState.put(original.name, sharedStaticFields(original));
+        }
         // the soft link runs when every class of the jar has been migrated: references to the mod's own members are judged by their final declarations
         for (ClassNode node : nodes) {
             if (AlienEvoMolang1201.dropLegacyRollSinceClass(node.name)) {
@@ -873,6 +891,7 @@ public final class Forge1201Transformer {
             // two classes renamed onto one (TextureStitchEvent and its Post): the inner class entry would name the class as its own outer class, which the JVM rejects
             if (node.innerClasses != null) node.innerClasses.removeIf(ic -> ic.name.equals(ic.outerName));
             int softened = soft == null ? 0 : soft.apply(node);
+            shareHookState(node, hookHelper.get(node.name), hookState.get(node.name));
             byte[] bytes;
             if (migrated.get(node) > 0 || softened == 2) {
                 // the stack at branch targets changed: frames are computed again
@@ -1004,8 +1023,11 @@ public final class Forge1201Transformer {
         for (var e : other.entrySet()) {
             String name = e.getKey();
             if (LegacyJarTransformer.isSignatureFile(name)) continue;
-            // the config's refmap entry is removed (Mojang names); the file would be found by name for the native copy's config (same name) and break it
-            if (ownUnit && name.indexOf('/') < 0 && name.endsWith("refmap.json")) continue;
+            // Refmaps translate the annotations' Mojang names to SRG for production; 1.21.1 runs Mojang-named, so the
+            // config's refmap entry is removed and the file must go too: with the entry gone Mixin falls back to the
+            // default 'mixin.refmap.json', and a jar that ships one would remap every selector to an SRG name the
+            // runtime class does not have (injections silently dropped with require=0).
+            if (name.indexOf('/') < 0 && name.endsWith("refmap.json")) continue;
             // multi-loader jars: Sinytra Connector would load the same jar a second time as a Fabric mod
             if (name.equals("fabric.mod.json") || name.equals("quilt.mod.json")) continue;
             byte[] data = e.getValue();
@@ -1116,14 +1138,19 @@ public final class Forge1201Transformer {
                 }
                 // Mixin refuses to load any class inside a configured mixin package; put the helper in a sibling package
                 // and remap the class's own references so its fields/methods resolve to the helper, not the mixin class.
-                String helperName = original.name.contains("/mixin/")
-                        ? original.name.replace("/mixin/", "/legacyhook/")
-                        : "legacyconnector/hooks/" + original.name.substring(original.name.lastIndexOf('/') + 1);
+                String helperName = hookHelperName(original.name);
                 if (!outClasses.containsKey(helperName + ".class")) {
                     ClassNode helper = new ClassNode();
                     original.accept(helper);
                     if (helper.invisibleAnnotations != null) helper.invisibleAnnotations.removeIf(a -> "Lorg/spongepowered/asm/mixin/Mixin;".equals(a.desc));
                     if (helper.visibleAnnotations != null) helper.visibleAnnotations.removeIf(a -> "Lorg/spongepowered/asm/mixin/Mixin;".equals(a.desc));
+                    Set<String> sharedState = sharedStaticFields(original);
+                    for (FieldNode f : helper.fields) {
+                        if (sharedState.contains(f.name)) {
+                            f.access = (f.access & ~(org.objectweb.asm.Opcodes.ACC_PRIVATE | org.objectweb.asm.Opcodes.ACC_PROTECTED
+                                    | org.objectweb.asm.Opcodes.ACC_FINAL)) | org.objectweb.asm.Opcodes.ACC_PUBLIC | org.objectweb.asm.Opcodes.ACC_STATIC;
+                        }
+                    }
                     for (MethodNode m : helper.methods) {
                         if (m.name.equals(hook.methodName()) && m.desc.equals(hook.descriptor())) {
                             m.access = (m.access & ~(org.objectweb.asm.Opcodes.ACC_PRIVATE | org.objectweb.asm.Opcodes.ACC_PROTECTED))
@@ -1308,6 +1335,54 @@ public final class Forge1201Transformer {
             if (d.startsWith("Lcom/llamalad7/mixinextras/injector/")) return true;
         }
         return false;
+    }
+
+    /** The helper class a relocated handler lives in: a sibling package, because Mixin rejects classes in the mixin package. */
+    private static String hookHelperName(String originalName) {
+        return originalName.contains("/mixin/")
+                ? originalName.replace("/mixin/", "/legacyhook/")
+                : "legacyconnector/hooks/" + originalName.substring(originalName.lastIndexOf('/') + 1);
+    }
+
+    private static final String SHADOW_DESC = "Lorg/spongepowered/asm/mixin/Shadow;";
+
+    /**
+     * The static fields a mixin's handlers share. {@code @Shadow} fields belong to the target class (Mixin merges only
+     * declarations); every other declared static field is the mixin's own state.
+     */
+    private static Set<String> sharedStaticFields(ClassNode node) {
+        Set<String> out = new HashSet<>();
+        for (FieldNode f : node.fields) {
+            if ((f.access & org.objectweb.asm.Opcodes.ACC_STATIC) == 0) continue;
+            if (hasAnnotation(f.visibleAnnotations, SHADOW_DESC) || hasAnnotation(f.invisibleAnnotations, SHADOW_DESC)) continue;
+            out.add(f.name);
+        }
+        return out;
+    }
+
+    private static boolean hasAnnotation(List<org.objectweb.asm.tree.AnnotationNode> list, String desc) {
+        if (list == null) return false;
+        for (var a : list) if (desc.equals(a.desc)) return true;
+        return false;
+    }
+
+    /**
+     * A relocated handler works on a copy of its mixin class, while the handlers left in the mixin keep reading the
+     * class's own static fields (which Mixin merges into the target). Point the remaining code at the helper's copy, so
+     * both see one state. {@code <clinit>} is left alone: it initializes the mixin's own copy merged into the target,
+     * while the helper's copy initializes the shared one.
+     */
+    private static void shareHookState(ClassNode node, String helper, Set<String> fields) {
+        if (helper == null || fields == null || fields.isEmpty()) return;
+        for (MethodNode m : node.methods) {
+            if (m.name.equals("<clinit>")) continue;
+            for (AbstractInsnNode insn : m.instructions.toArray()) {
+                if (insn instanceof FieldInsnNode f && f.owner.equals(node.name) && fields.contains(f.name)
+                        && (f.getOpcode() == org.objectweb.asm.Opcodes.GETSTATIC || f.getOpcode() == org.objectweb.asm.Opcodes.PUTSTATIC)) {
+                    f.owner = helper;
+                }
+            }
+        }
     }
 
     /** A mixin config of this jar: its package and plugin class follow the relocation. */
