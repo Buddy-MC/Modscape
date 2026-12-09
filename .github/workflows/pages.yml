@@ -1,0 +1,60 @@
+name: Deploy GitHub Pages
+
+# Publishes the static project page in docs/ to GitHub Pages.
+# Only top-level HTML pages (plus docs/assets and .nojekyll, when present) are
+# staged; the wiki markdown and design notes stay in the repository.
+#
+# One-time repository setup (Settings → Pages → Build and deployment):
+#   Source = "GitHub Actions"
+# If Pages is still set to "Deploy from a branch", switch it first; otherwise
+# actions/configure-pages will fail with "Get Pages site failed".
+#
+# Notes:
+# - `docs/index.html` is the landing page.
+# - The workflow only uploads an artifact; it never pushes to main.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'docs/**'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Stage static site
+        run: |
+          mkdir -p "$RUNNER_TEMP/site"
+          find docs -maxdepth 1 -type f -name '*.html' -exec cp {} "$RUNNER_TEMP/site/" \;
+          if [ -f docs/.nojekyll ]; then cp docs/.nojekyll "$RUNNER_TEMP/site/"; fi
+          if [ -d docs/assets ]; then cp -R docs/assets "$RUNNER_TEMP/site/"; fi
+
+      - name: Upload site
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ runner.temp }}/site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

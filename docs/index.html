@@ -1,0 +1,2298 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>模组盛景 · Modscape — 让 1.20.1 Forge 模组跑在 NeoForge 1.21.1</title>
+<meta name="description" content="Modscape（模组盛景）在 FML 加载前把 Forge 1.20.1 模组就地翻译成 NeoForge 1.21.1 可加载的字节码与数据；原 jar 不改一个字节。展示、原理、教程、理念与贡献。">
+<meta name="theme-color" content="#0b1110" id="themeColor">
+<script>
+  (function () {
+    try {
+      var forced = new URLSearchParams(window.location.search).get('theme');
+      var saved = forced === 'light' || forced === 'dark' ? forced : localStorage.getItem('modscape.theme');
+      var prefersLight = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches;
+      document.documentElement.dataset.theme = saved || (prefersLight ? 'light' : 'dark');
+    } catch (e) { /* keep dark */ }
+  })();
+</script>
+<style>
+  /* ── tokens: Buddy-Brain「深井」深色 ─────────────────────────────── */
+  :root {
+    color-scheme: dark;
+    --bg-deep: #0b1110;
+    --bg-panel: #0f1c17;
+    --bg-card: #12211b;
+    --bg-elevated: #162a23;
+    --bg-head: #0c1813;
+    --bg-sunken: #08110d;
+    --border: #2a4a3d;
+    --border-strong: #315a49;
+    --line-faint: #1b3229;
+    --line-faint-2: #14261f;
+    --text: #dcebe1;
+    --text-muted: #8fb3a3;
+    --text-dim: #5f7a6d;
+    --text-error: #f0b6b4;
+    --bone: #e8e1d0;
+    --moss: #5fd08a;
+    --moss-dark: #3d8f68;
+    --copper: #d6a35c;
+    --torch: #f2c14e;
+    --redstone: #d9534f;
+    --diamond: #5bc0de;
+    --lapis: #4a6fa5;
+    --selection-bg: #3d8f68;
+    --selection-text: #06100b;
+    --ring-ink: #000;
+    --scan-a: rgba(95, 208, 138, .025);
+    --scan-b: rgba(95, 208, 138, .018);
+    --grid-line: rgba(95, 208, 138, .06);
+    --shadow-hard: 4px 4px 0 #000;
+    --shadow-soft: 2px 2px 0 #000;
+    --shadow-mini: 1px 1px 0 #000;
+    --radius: 2px;
+    --font-pixel: "Silkscreen", "Fusion Pixel 12px", "Cascadia Code", "JetBrains Mono", ui-monospace, monospace;
+    --font-body: "IBM Plex Mono", "Cascadia Code", "JetBrains Mono", "Noto Sans SC", "Microsoft YaHei", monospace;
+  }
+
+  /* ── tokens: 日光 / 羊皮纸浅色 ─────────────────────────────────── */
+  :root[data-theme="light"] {
+    color-scheme: light;
+    --bg-deep: #e9e2d0;
+    --bg-panel: #f6f1e3;
+    --bg-card: #fcf8ec;
+    --bg-elevated: #ede4ce;
+    --bg-head: #efe7d3;
+    --bg-sunken: #e0d6c0;
+    --border: #c6b99c;
+    --border-strong: #9a8a69;
+    --line-faint: #d6cbb2;
+    --line-faint-2: #ddd3bd;
+    --text: #26261d;
+    --text-muted: #4c4938;
+    --text-dim: #615b47;
+    --text-error: #8f2b27;
+    --bone: #1e1e16;
+    --moss: #256640;
+    --moss-dark: #1a4e30;
+    --copper: #874d12;
+    --torch: #7a5600;
+    --redstone: #a1332f;
+    --diamond: #175b73;
+    --lapis: #3c5b99;
+    --selection-bg: #256640;
+    --selection-text: #fcf8ec;
+    --ring-ink: rgba(38, 38, 29, .35);
+    --scan-a: rgba(39, 107, 67, .04);
+    --scan-b: rgba(39, 107, 67, .03);
+    --grid-line: rgba(39, 107, 67, .1);
+    --shadow-hard: 4px 4px 0 #b3a37f;
+    --shadow-soft: 2px 2px 0 #b3a37f;
+    --shadow-mini: 1px 1px 0 #b3a37f;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body { margin: 0; }
+
+  body {
+    background-color: var(--bg-deep);
+    background-image:
+      repeating-linear-gradient(0deg, var(--scan-a) 0, var(--scan-a) 1px, transparent 1px, transparent 8px),
+      repeating-linear-gradient(90deg, var(--scan-b) 0, var(--scan-b) 1px, transparent 1px, transparent 8px);
+    color: var(--text);
+    font: 14px/1.55 var(--font-body);
+    font-variant-numeric: tabular-nums;
+    overflow: hidden;
+  }
+
+  a { color: var(--diamond); text-decoration: none; }
+  a:hover { color: var(--moss); text-decoration: underline; text-underline-offset: 2px; }
+
+  button, input, textarea, select { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  button:disabled { cursor: default; }
+
+  :focus-visible {
+    outline: 2px solid var(--moss);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 1px var(--ring-ink);
+  }
+
+  ::selection { background: var(--selection-bg); color: var(--selection-text); }
+
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track { background: var(--bg-sunken); }
+  ::-webkit-scrollbar-thumb { background: var(--border); border: 2px solid var(--bg-sunken); }
+  ::-webkit-scrollbar-thumb:hover { background: var(--border-strong); }
+
+  code, pre, .mono { font-family: var(--font-body); }
+  code {
+    padding: 1px 4px;
+    border: 1px solid var(--line-faint);
+    background: var(--bg-sunken);
+    color: var(--bone);
+    font-size: .92em;
+    white-space: nowrap;
+  }
+
+  .skip {
+    position: fixed;
+    left: 12px;
+    top: -60px;
+    z-index: 100;
+    padding: 7px 10px;
+    background: var(--bg-card);
+    border: 2px solid var(--moss);
+    box-shadow: var(--shadow-soft);
+    color: var(--text);
+  }
+  .skip:focus { top: 12px; text-decoration: none; }
+
+  /* ── shell ───────────────────────────────────────────────────────── */
+  .app-shell {
+    height: 100vh;
+    max-width: 1880px;
+    margin: 0 auto;
+    padding: 10px;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) 190px;
+    gap: 10px;
+  }
+  .app-shell.dock-collapsed { grid-template-rows: auto minmax(0, 1fr) 42px; }
+  .app-shell.dock-collapsed .dock-body { display: none; }
+
+  .workspace {
+    display: grid;
+    grid-template-columns: 286px minmax(0, 1fr) 336px;
+    gap: 10px;
+    min-height: 0;
+    min-width: 0;
+  }
+
+  .panel {
+    background: var(--bg-panel);
+    border: 2px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-hard);
+    min-height: 0;
+  }
+
+  /* ── topbar ──────────────────────────────────────────────────────── */
+  .topbar {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 16px;
+    min-width: 0;
+    padding: 8px 12px;
+    background: var(--bg-panel);
+    border: 2px solid var(--border-strong);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-hard);
+  }
+  .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .brand-mark {
+    width: 38px;
+    height: 38px;
+    flex: 0 0 38px;
+    display: grid;
+    place-items: center;
+    border: 2px solid var(--moss);
+    background: var(--bg-sunken);
+    box-shadow: var(--shadow-mini);
+  }
+  .brand-mark svg { display: block; width: 30px; height: 30px; image-rendering: pixelated; }
+  .brand-text { min-width: 0; }
+  .brand-name {
+    font-family: var(--font-pixel);
+    font-size: 18px;
+    line-height: 1.1;
+    letter-spacing: 2px;
+    color: var(--bone);
+    white-space: nowrap;
+  }
+  .brand-sub {
+    margin-top: 2px;
+    font-size: 9.5px;
+    line-height: 1.2;
+    letter-spacing: 1.6px;
+    color: var(--text-dim);
+    white-space: nowrap;
+  }
+
+  .top-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; min-width: 0; }
+  .top-actions { min-width: 0; }
+  .meta-item {
+    font-size: 10px;
+    letter-spacing: 1px;
+    color: var(--text-dim);
+    white-space: nowrap;
+  }
+  .meta-item b { color: var(--text-muted); font-weight: 500; }
+
+  .top-actions { display: flex; align-items: center; gap: 8px; }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 7px;
+    border: 2px solid var(--border);
+    background: var(--bg-card);
+    font-size: 9.5px;
+    letter-spacing: 1px;
+    color: var(--text-muted);
+    white-space: nowrap;
+  }
+  .badge-moss { border-color: var(--moss-dark); color: var(--moss); }
+  .badge-copper { border-color: var(--copper); color: var(--copper); }
+  .badge-lapis { border-color: var(--lapis); color: var(--diamond); }
+
+  .dot {
+    width: 8px;
+    height: 8px;
+    flex: 0 0 8px;
+    display: inline-block;
+    background: var(--text-dim);
+    box-shadow: inset 0 0 0 1px var(--ring-ink);
+  }
+  .dot-open { background: var(--moss); }
+  .dot-busy { background: var(--torch); }
+  .dot-warn { background: var(--copper); }
+  .dot-off { background: var(--redstone); }
+
+  /* ── buttons ─────────────────────────────────────────────────────── */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    border: 2px solid var(--border-strong);
+    border-radius: var(--radius);
+    background: var(--bg-card);
+    color: var(--text);
+    padding: 6px 11px;
+    box-shadow: var(--shadow-soft);
+    font-size: 12px;
+    letter-spacing: 1px;
+    white-space: nowrap;
+    transition: none;
+    text-decoration: none;
+  }
+  .btn:hover { background: var(--bg-elevated); color: var(--text); text-decoration: none; }
+  .btn:active { transform: translate(1px, 1px); box-shadow: none; }
+  .btn-primary { border-color: var(--moss-dark); color: var(--moss); }
+  .btn-primary:hover { color: var(--moss); }
+  .btn-danger { border-color: var(--redstone); color: var(--redstone); }
+  .btn-secondary { color: var(--text-muted); }
+  .btn-mini { padding: 2px 7px; font-size: 10px; box-shadow: var(--shadow-mini); }
+  .theme-toggle { display: inline-flex; align-items: center; gap: 7px; }
+  .theme-icon { width: 15px; height: 15px; flex: 0 0 15px; }
+
+  /* ── roster ──────────────────────────────────────────────────────── */
+  .roster { display: flex; flex-direction: column; overflow: hidden; }
+  .panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 10px;
+    border-bottom: 2px solid var(--border);
+    background: var(--bg-head);
+    font-family: var(--font-pixel);
+    font-size: 11px;
+    letter-spacing: 2px;
+    color: var(--text-muted);
+  }
+  .panel-count { color: var(--moss); }
+  .roster-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .roster-sep {
+    margin: 7px 4px 2px;
+    padding-top: 6px;
+    border-top: 2px dashed var(--border);
+    font-size: 9px;
+    letter-spacing: 2px;
+    color: var(--text-dim);
+    text-transform: uppercase;
+  }
+  .roster-sep:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+  .roster-row {
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 7px;
+    width: 100%;
+    padding: 6px 6px;
+    border: 2px solid transparent;
+    background: transparent;
+    color: var(--text);
+    text-align: left;
+    text-decoration: none;
+  }
+  .roster-row:hover { background: var(--bg-card); border-color: var(--border); text-decoration: none; color: var(--text); }
+  .roster-row.active {
+    background: var(--bg-elevated);
+    border-color: var(--moss-dark);
+    box-shadow: inset 3px 0 0 var(--moss);
+  }
+  .roster-idx {
+    font-family: var(--font-pixel);
+    font-size: 10px;
+    letter-spacing: 1px;
+    color: var(--text-dim);
+    text-align: center;
+  }
+  .roster-row.active .roster-idx { color: var(--moss); }
+  .roster-main { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+  .roster-name {
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.3;
+    color: var(--text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .roster-sub {
+    font-size: 9px;
+    line-height: 1.2;
+    letter-spacing: .5px;
+    color: var(--text-dim);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .roster-row.active .roster-sub { color: var(--text-muted); }
+  .roster-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 10px;
+    border-top: 2px solid var(--border);
+    font-size: 9px;
+    letter-spacing: 1px;
+    color: var(--text-dim);
+  }
+  .roster-foot b { color: var(--text-muted); font-weight: 400; }
+
+  /* ── main scroll column ──────────────────────────────────────────── */
+  .main {
+    overflow: auto;
+    min-width: 0;
+    padding: 0 20px 30px;
+    scroll-behavior: auto;
+  }
+
+  /* ── hero ────────────────────────────────────────────────────────── */
+  .hero {
+    display: block;
+    min-width: 0;
+    padding: 24px 2px 20px;
+    border-bottom: 2px dashed var(--border);
+  }
+  .kicker {
+    display: inline-block;
+    padding: 3px 7px;
+    border: 2px solid var(--moss-dark);
+    background: var(--bg-card);
+    color: var(--moss);
+    font-family: var(--font-pixel);
+    font-size: 9px;
+    letter-spacing: 1.8px;
+    box-shadow: var(--shadow-mini);
+  }
+  .hero h1 {
+    margin: 14px 0 12px;
+    font-family: var(--font-pixel);
+    font-size: clamp(27px, 3vw, 44px);
+    line-height: 1.28;
+    letter-spacing: .2px;
+    color: var(--bone);
+    overflow-wrap: break-word;
+  }
+  .hero h1 .hl { color: var(--moss); }
+  .hero h1 .hl2 { color: var(--copper); }
+  .lede {
+    max-width: 70ch;
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 14px;
+    line-height: 1.75;
+  }
+  .lede strong { color: var(--text); }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 15px 0 0; }
+  .chip {
+    padding: 4px 7px;
+    border: 1px solid var(--border);
+    background: var(--bg-card);
+    color: var(--text-muted);
+    font-size: 10px;
+    line-height: 1.4;
+  }
+  .chip::before { content: "▚ "; color: var(--moss); }
+
+  .hero-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+
+  .hero-stats {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+    margin-top: 18px;
+  }
+  .stat {
+    padding: 8px 9px;
+    border: 2px solid var(--border);
+    background: var(--bg-card);
+    box-shadow: var(--shadow-mini);
+    min-width: 0;
+  }
+  .stat b {
+    display: block;
+    font-family: var(--font-pixel);
+    font-size: 19px;
+    line-height: 1.2;
+    color: var(--bone);
+  }
+  .stat span { display: block; margin-top: 2px; font-size: 9px; line-height: 1.35; color: var(--text-dim); }
+
+  .hero-side { margin-top: 20px; }
+
+  /* showcase console */
+  .demo {
+    min-width: 0;
+    border: 2px solid var(--border-strong);
+    background: var(--bg-sunken);
+    box-shadow: var(--shadow-hard);
+  }
+  .demo-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 5px 8px;
+    border-bottom: 2px solid var(--border);
+    background: var(--bg-head);
+    font-family: var(--font-pixel);
+    font-size: 9px;
+    letter-spacing: 1.6px;
+    color: var(--text-muted);
+  }
+  .demo-badge { padding: 0 4px; border: 1px solid var(--copper); color: var(--copper); font-size: 8px; }
+  .demo-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: 6px;
+    align-items: stretch;
+    padding: 8px;
+  }
+  .demo-node {
+    padding: 7px 8px;
+    border: 2px solid var(--border);
+    border-left: 4px solid var(--border-strong);
+    background: var(--bg-card);
+    box-shadow: var(--shadow-mini);
+  }
+  .demo-node.bad { border-left-color: var(--redstone); }
+  .demo-node.good { border-left-color: var(--moss); }
+  .demo-k { display: block; font-family: var(--font-pixel); font-size: 8px; letter-spacing: 1.4px; color: var(--text-dim); }
+  .demo-node b { display: block; margin-top: 2px; font-size: 11.5px; color: var(--text); }
+  .demo-node small { display: block; margin-top: 1px; font-size: 9.5px; color: var(--text-muted); }
+  .demo-note { display: block; margin-top: 4px; font-size: 9px; letter-spacing: .5px; color: var(--text-dim); }
+  .demo-note.good { color: var(--moss); }
+  .demo-node.bad .demo-note { color: var(--redstone); }
+  .demo-arrow {
+    display: grid;
+    place-items: center;
+    padding: 0 3px;
+    font-size: 14px;
+    letter-spacing: .5px;
+    line-height: 1.25;
+    color: var(--copper);
+    text-align: center;
+    white-space: nowrap;
+  }
+  .demo-arrow small { display: block; font-size: 8px; letter-spacing: .6px; color: var(--text-dim); }
+  .demo-foot {
+    padding: 5px 8px;
+    border-top: 2px dashed var(--border);
+    font-size: 8.5px;
+    line-height: 1.4;
+    color: var(--text-dim);
+  }
+
+  /* ── sections ────────────────────────────────────────────────────── */
+  .sec {
+    min-width: 0;
+    padding: 26px 2px 10px;
+    border-bottom: 2px dashed var(--border);
+    scroll-margin-top: 10px;
+  }
+  .sec:last-of-type { border-bottom: 0; }
+  .sec-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  .sec-no {
+    flex: 0 0 auto;
+    padding: 4px 6px;
+    border: 2px solid var(--border-strong);
+    background: var(--bg-card);
+    box-shadow: var(--shadow-mini);
+    font-family: var(--font-pixel);
+    font-size: 10px;
+    letter-spacing: 1px;
+    color: var(--moss);
+  }
+  .sec-titles { min-width: 0; }
+  .sec-kicker {
+    display: block;
+    font-size: 9px;
+    line-height: 1.3;
+    letter-spacing: 1.8px;
+    color: var(--text-dim);
+    text-transform: uppercase;
+  }
+  .sec h2 {
+    margin: 2px 0 0;
+    font-family: var(--font-pixel);
+    font-size: 21px;
+    line-height: 1.3;
+    letter-spacing: .5px;
+    color: var(--bone);
+  }
+  .sec-tag {
+    margin-left: auto;
+    padding: 3px 6px;
+    border: 1px solid var(--border);
+    font-size: 8.5px;
+    letter-spacing: 1.2px;
+    color: var(--text-dim);
+    white-space: nowrap;
+  }
+  .sec p { margin: 8px 0; color: var(--text-muted); line-height: 1.7; }
+  .sec p.strong { color: var(--text); }
+
+  .grid { display: grid; gap: 9px; min-width: 0; }
+  .g2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .g3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+  .card {
+    padding: 11px 12px;
+    border: 2px solid var(--border);
+    border-left: 4px solid var(--border-strong);
+    background: var(--bg-card);
+    box-shadow: var(--shadow-mini);
+    min-width: 0;
+  }
+  .card.moss { border-left-color: var(--moss); }
+  .card.copper { border-left-color: var(--copper); }
+  .card.torch { border-left-color: var(--torch); }
+  .card.diamond { border-left-color: var(--diamond); }
+  .card.lapis { border-left-color: var(--lapis); }
+  .card.redstone { border-left-color: var(--redstone); }
+  .card .k {
+    display: block;
+    font-family: var(--font-pixel);
+    font-size: 8.5px;
+    letter-spacing: 1.5px;
+    color: var(--moss);
+    text-transform: uppercase;
+  }
+  .card.copper .k { color: var(--copper); }
+  .card.torch .k { color: var(--torch); }
+  .card.diamond .k { color: var(--diamond); }
+  .card.lapis .k { color: var(--lapis); }
+  .card.redstone .k { color: var(--redstone); }
+  .card h3 { margin: 5px 0 4px; font-size: 14px; line-height: 1.35; color: var(--text); }
+  .card p { margin: 0; font-size: 11.5px; line-height: 1.65; color: var(--text-muted); }
+  .card ul { margin: 4px 0 0; padding-left: 16px; }
+  .card li { margin: 2px 0; font-size: 11.5px; line-height: 1.55; color: var(--text-muted); }
+
+  .note {
+    margin: 10px 0;
+    padding: 9px 11px;
+    border: 2px dashed var(--border);
+    background: var(--bg-sunken);
+    color: var(--text-muted);
+    font-size: 11.5px;
+    line-height: 1.7;
+  }
+  .note b { color: var(--torch); font-weight: 600; }
+  .note.moss b { color: var(--moss); }
+  .note.red b { color: var(--redstone); }
+
+  /* ── tables ──────────────────────────────────────────────────────── */
+  .table-wrap {
+    min-width: 0;
+    max-width: 100%;
+    border: 2px solid var(--border);
+    background: var(--bg-card);
+    box-shadow: var(--shadow-mini);
+    overflow: auto;
+  }
+  table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+  caption {
+    padding: 6px 9px;
+    border-bottom: 2px solid var(--border);
+    background: var(--bg-head);
+    color: var(--text-dim);
+    font-family: var(--font-pixel);
+    font-size: 8.5px;
+    letter-spacing: 1.4px;
+    text-align: left;
+  }
+  th {
+    padding: 7px 9px;
+    border-bottom: 2px solid var(--border);
+    background: var(--bg-head);
+    color: var(--text-muted);
+    font-family: var(--font-pixel);
+    font-size: 8.5px;
+    line-height: 1.4;
+    letter-spacing: 1.1px;
+    text-align: left;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  td {
+    padding: 7px 9px;
+    border-bottom: 1px solid var(--line-faint);
+    color: var(--text-muted);
+    line-height: 1.6;
+    vertical-align: top;
+  }
+  tr:last-child td { border-bottom: 0; }
+  td strong { color: var(--text); font-weight: 600; }
+  td code { white-space: normal; word-break: break-word; }
+
+  .tag {
+    display: inline-block;
+    padding: 1px 5px;
+    border: 1px solid var(--border);
+    font-size: 8.5px;
+    line-height: 1.5;
+    letter-spacing: .8px;
+    text-align: center;
+    white-space: nowrap;
+    color: var(--text-muted);
+  }
+  .tag-beta { border-color: var(--moss-dark); color: var(--moss); }
+  .tag-alpha { border-color: var(--copper); color: var(--copper); }
+  .tag-out { border-color: var(--redstone); color: var(--redstone); }
+  .tag-main { border-color: var(--torch); color: var(--torch); }
+
+  /* ── timeline ────────────────────────────────────────────────────── */
+  .timeline { list-style: none; margin: 0; padding: 0; }
+  .timeline li {
+    display: grid;
+    grid-template-columns: 30px minmax(0, 1fr);
+    gap: 9px;
+    padding: 9px 0;
+    border-bottom: 1px dashed var(--line-faint);
+  }
+  .timeline li:last-child { border-bottom: 0; }
+  .tl-no {
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    border: 2px solid var(--border);
+    background: var(--bg-sunken);
+    color: var(--moss);
+    font-family: var(--font-pixel);
+    font-size: 10px;
+    box-shadow: var(--shadow-mini);
+  }
+  .timeline b { display: block; font-size: 12.5px; color: var(--text); }
+  .timeline .where {
+    display: inline-block;
+    margin: 3px 0;
+    padding: 1px 4px;
+    border: 1px solid var(--line-faint);
+    background: var(--bg-sunken);
+    color: var(--diamond);
+    font-size: 9.5px;
+  }
+  .timeline p { margin: 2px 0 0; font-size: 11.5px; line-height: 1.65; }
+
+  /* ── code / terminal ─────────────────────────────────────────────── */
+  .codeblock {
+    position: relative;
+    min-width: 0;
+    max-width: 100%;
+    border: 2px solid var(--border);
+    background: var(--bg-sunken);
+    box-shadow: var(--shadow-mini);
+    margin: 8px 0;
+  }
+  .codeblock pre {
+    margin: 0;
+    padding: 11px 13px;
+    overflow: auto;
+    font-size: 11px;
+    line-height: 1.75;
+    color: var(--text-muted);
+    white-space: pre;
+  }
+  .codeblock .copy {
+    position: absolute;
+    top: 5px;
+    right: 5px;
+    padding: 1px 6px;
+    border: 1px solid var(--border-strong);
+    background: var(--bg-card);
+    color: var(--text-muted);
+    font-size: 9px;
+    letter-spacing: .5px;
+    box-shadow: var(--shadow-mini);
+  }
+  .codeblock .copy:active { transform: translate(1px, 1px); box-shadow: none; }
+  .codeblock .copy.ok { border-color: var(--moss); color: var(--moss); }
+
+  .term { display: flex; flex-direction: column; gap: 1px; }
+  .term-line {
+    display: grid;
+    grid-template-columns: 70px 62px minmax(0, 1fr);
+    gap: 8px;
+    padding: 2px 0;
+    border-bottom: 1px dashed var(--line-faint-2);
+    font-size: 10.5px;
+    line-height: 1.5;
+  }
+  .term-line:last-child { border-bottom: 0; }
+  .term-time { color: var(--text-dim); }
+  .term-kind { color: var(--text-muted); letter-spacing: .8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .term-text { color: var(--text-muted); white-space: pre-wrap; word-break: break-word; }
+  .kind-init, .kind-scan { color: var(--diamond); }
+  .kind-cache, .kind-remap, .kind-rewrite { color: var(--copper); }
+  .kind-mixin, .kind-data, .kind-softlink { color: var(--lapis); }
+  .kind-link, .kind-game { color: var(--moss); }
+  .kind-warn, .kind-report { color: var(--torch); }
+  .term-text .ok { color: var(--moss); }
+  .term-text .warn { color: var(--torch); }
+
+  /* ── inventory ───────────────────────────────────────────────────── */
+  .inv-wrap { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; margin-top: 10px; }
+  .inv {
+    display: grid;
+    grid-template-columns: repeat(3, 40px);
+    gap: 4px;
+    padding: 6px;
+    border: 2px solid var(--border);
+    background: var(--bg-sunken);
+    box-shadow: var(--shadow-mini);
+    width: max-content;
+  }
+  .slot {
+    position: relative;
+    width: 40px;
+    height: 40px;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 2px solid var(--border);
+    background: var(--bg-card);
+    box-shadow: inset 0 0 0 1px var(--ring-ink);
+    color: var(--text);
+  }
+  .slot:hover, .slot:focus-visible { border-color: var(--moss); background: var(--bg-elevated); }
+  .slot.empty { background: var(--bg-sunken); border-style: dashed; opacity: .55; }
+  .slot svg { display: block; width: 26px; height: 26px; image-rendering: pixelated; }
+  .slot .count {
+    position: absolute;
+    right: 2px;
+    bottom: 0;
+    font-size: 7px;
+    line-height: 1.2;
+    letter-spacing: 0;
+    color: var(--text-muted);
+  }
+  .slot-tip {
+    display: none;
+    position: absolute;
+    left: 0;
+    top: 44px;
+    z-index: 30;
+    width: 220px;
+    padding: 7px 8px;
+    border: 2px solid var(--border-strong);
+    background: var(--bg-head);
+    box-shadow: var(--shadow-hard);
+    color: var(--text-muted);
+    font-size: 9.5px;
+    line-height: 1.5;
+    text-align: left;
+  }
+  .slot:hover .slot-tip, .slot:focus-visible .slot-tip { display: block; }
+  .slot-tip b { display: block; color: var(--text); font-size: 10px; }
+  .slot-tip span { display: block; color: var(--text-dim); }
+
+  .fixtures { margin: 0; padding: 0; list-style: none; min-width: 220px; flex: 1; }
+  .fixtures li {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 5px 0;
+    border-bottom: 1px dashed var(--line-faint);
+    font-size: 10.5px;
+    color: var(--text-muted);
+  }
+  .fixtures li:last-child { border-bottom: 0; }
+  .fixtures b { font-weight: 600; color: var(--text); }
+  .fixtures span { color: var(--text-dim); white-space: nowrap; }
+
+  /* ── start steps ─────────────────────────────────────────────────── */
+  .start-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; }
+  .start-col {
+    padding: 11px;
+    border: 2px solid var(--border);
+    background: var(--bg-card);
+    box-shadow: var(--shadow-mini);
+    min-width: 0;
+  }
+  .start-col .k {
+    display: block;
+    font-family: var(--font-pixel);
+    font-size: 9px;
+    letter-spacing: 1.5px;
+    color: var(--copper);
+  }
+  .start-col h3 { margin: 4px 0 8px; font-size: 15px; color: var(--text); }
+  .steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; counter-reset: step; }
+  .steps li {
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr);
+    gap: 7px;
+    padding: 6px 7px;
+    border: 1px solid var(--line-faint);
+    background: var(--bg-sunken);
+    font-size: 11px;
+    line-height: 1.6;
+    color: var(--text-muted);
+  }
+  .steps li::before {
+    counter-increment: step;
+    content: counter(step, decimal-leading-zero);
+    font-family: var(--font-pixel);
+    font-size: 9px;
+    color: var(--moss);
+  }
+  .steps b { color: var(--text); }
+
+  /* ── faq ─────────────────────────────────────────────────────────── */
+  details.faq {
+    border: 2px solid var(--border);
+    background: var(--bg-card);
+    box-shadow: var(--shadow-mini);
+  }
+  details.faq + details.faq { margin-top: 6px; }
+  details.faq summary {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 11px;
+    cursor: pointer;
+    list-style: none;
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: var(--text);
+  }
+  details.faq summary::-webkit-details-marker { display: none; }
+  details.faq summary::before {
+    content: "[+]";
+    flex: 0 0 auto;
+    font-family: var(--font-pixel);
+    font-size: 9px;
+    color: var(--moss);
+  }
+  details.faq[open] summary::before { content: "[-]"; color: var(--copper); }
+  details.faq[open] summary { background: var(--bg-head); border-bottom: 2px dashed var(--border); }
+  details.faq p {
+    margin: 0;
+    padding: 9px 11px 11px 31px;
+    font-size: 11.5px;
+    line-height: 1.75;
+    color: var(--text-muted);
+  }
+  details.faq p + p { padding-top: 0; }
+
+  /* ── philosophy ──────────────────────────────────────────────────── */
+  .rules-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
+  .rule-card {
+    padding: 12px;
+    border: 2px solid var(--border-strong);
+    background: var(--bg-card);
+    box-shadow: var(--shadow-hard);
+  }
+  .rule-card .mark {
+    display: block;
+    font-family: var(--font-pixel);
+    font-size: 20px;
+    line-height: 1;
+    color: var(--moss);
+  }
+  .rule-card:nth-child(2) .mark { color: var(--copper); }
+  .rule-card:nth-child(3) .mark { color: var(--redstone); }
+  .rule-card h3 { margin: 8px 0 5px; font-family: var(--font-pixel); font-size: 15px; letter-spacing: .5px; color: var(--bone); }
+  .rule-card p { margin: 0; font-size: 11.5px; line-height: 1.7; color: var(--text-muted); }
+
+  .checklist { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+  .checklist li { display: flex; gap: 7px; font-size: 11.5px; line-height: 1.6; color: var(--text-muted); }
+  .checklist .mark { flex: 0 0 auto; font-family: var(--font-body); color: var(--moss); }
+  .checklist .mark.todo { color: var(--text-dim); }
+  .checklist .mark.doing { color: var(--copper); }
+
+  /* ── footer ──────────────────────────────────────────────────────── */
+  .foot { padding: 20px 2px 6px; color: var(--text-dim); font-size: 10.5px; line-height: 1.8; }
+  .foot p { margin: 4px 0; }
+  .foot a { color: var(--text-muted); }
+  .foot a:hover { color: var(--moss); }
+  .foot-links { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; }
+  .foot-links a::before { content: "↗ "; color: var(--copper); }
+
+  /* ── side panel ──────────────────────────────────────────────────── */
+  .side { display: flex; flex-direction: column; overflow: auto; }
+  .side-block { padding: 9px 10px; border-bottom: 2px solid var(--border); }
+  .side-block:last-child { border-bottom: 0; }
+  .side-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 7px;
+    font-family: var(--font-pixel);
+    font-size: 9px;
+    letter-spacing: 1.5px;
+    color: var(--text-muted);
+  }
+  .side-title span { color: var(--text-dim); }
+  .kv { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; font-size: 10.5px; border-bottom: 1px dashed var(--line-faint-2); }
+  .kv:last-child { border-bottom: 0; }
+  .kv span { color: var(--text-dim); white-space: nowrap; }
+  .kv b { color: var(--text-muted); font-weight: 500; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ver-row {
+    display: grid;
+    grid-template-columns: 8px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 7px;
+    padding: 4px 0;
+    border-bottom: 1px dashed var(--line-faint-2);
+    font-size: 10.5px;
+  }
+  .ver-row:last-child { border-bottom: 0; }
+  .ver-row b { font-weight: 500; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .seg { display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px; height: 10px; margin: 4px 0 3px; }
+  .seg i { display: block; border: 1px solid var(--border); background: var(--bg-sunken); }
+  .seg i.on { border-color: var(--moss-dark); background: var(--moss); }
+  .seg i.doing { border-color: var(--copper); background: var(--copper); }
+  .seg-cap { display: flex; justify-content: space-between; gap: 8px; font-size: 9px; color: var(--text-dim); letter-spacing: .5px; }
+  .seg-cap b { color: var(--moss); font-weight: 500; }
+  .todo { list-style: none; margin: 7px 0 0; padding: 0; display: flex; flex-direction: column; gap: 3px; font-size: 10px; line-height: 1.45; }
+  .todo li { display: flex; gap: 6px; color: var(--text-muted); }
+  .todo .mark { flex: 0 0 auto; color: var(--text-dim); }
+  .todo .done { color: var(--text-dim); text-decoration: line-through; }
+  .todo .done .mark { color: var(--moss); }
+  .todo .doing { color: var(--copper); }
+  .todo .doing .mark { color: var(--copper); }
+
+  /* ── dock ────────────────────────────────────────────────────────── */
+  .dock { display: flex; flex-direction: column; overflow: hidden; }
+  .dock-head {
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+    padding: 4px 6px 0;
+    border-bottom: 2px solid var(--border);
+    background: var(--bg-head);
+    min-height: 34px;
+  }
+  .dock-tabs { display: flex; gap: 2px; flex: 1; min-width: 0; overflow-x: auto; }
+  .dock-tab {
+    padding: 4px 10px;
+    border: 2px solid var(--border);
+    border-bottom: none;
+    background: var(--bg-card);
+    color: var(--text-muted);
+    font-size: 9.5px;
+    letter-spacing: 1.4px;
+    white-space: nowrap;
+  }
+  .dock-tab:hover { background: var(--bg-elevated); }
+  .dock-tab.active {
+    margin-bottom: -2px;
+    padding-bottom: 6px;
+    border-color: var(--border-strong);
+    background: var(--bg-panel);
+    color: var(--moss);
+  }
+  .dock-actions { display: flex; align-items: center; gap: 6px; padding-bottom: 4px; }
+  .dock-body { flex: 1; min-height: 0; overflow: auto; padding: 0; background: var(--bg-sunken); }
+  .dock-panel { padding: 6px 8px; }
+  .dock-panel[hidden] { display: none; }
+  .dock-note { margin: 0 0 5px; font-size: 9px; color: var(--text-dim); letter-spacing: .5px; }
+  .dock-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .dock-cols h4 {
+    margin: 0 0 4px;
+    font-family: var(--font-pixel);
+    font-size: 8.5px;
+    letter-spacing: 1.2px;
+    color: var(--copper);
+  }
+
+  /* ── responsive ──────────────────────────────────────────────────── */
+  @media (max-width: 1400px) {
+    .workspace { grid-template-columns: 258px minmax(0, 1fr) 312px; }
+  }
+  @media (max-width: 1180px) {
+    .workspace { grid-template-columns: 230px minmax(0, 1fr); }
+    .side { display: none; }
+    .demo-body { grid-template-columns: 1fr; }
+    .demo-arrow { padding: 3px 0; }
+    .demo-arrow span { display: inline-block; transform: rotate(90deg); }
+    .demo-arrow small { display: inline; margin-left: 4px; }
+    .top-meta .meta-item.hide-md { display: none; }
+  }
+  @media (max-width: 980px) {
+    .app-shell { grid-template-rows: auto minmax(0, 1fr) 170px; }
+    .workspace { grid-template-columns: 210px minmax(0, 1fr); }
+    .g3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .rules-3 { grid-template-columns: 1fr; }
+    .start-grid { grid-template-columns: 1fr; }
+    .top-meta .meta-item { display: none; }
+    .top-meta .badge { display: inline-flex; }
+  }
+  @media (max-width: 760px) {
+    body { overflow: auto; }
+    .app-shell { height: auto; min-height: 100vh; grid-template-rows: auto auto auto; }
+    .topbar { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 8px; padding: 7px 9px; }
+    .brand { gap: 7px; }
+    .brand-mark { width: 34px; height: 34px; flex-basis: 34px; }
+    .brand-name { font-size: 16px; letter-spacing: 1px; }
+    .top-meta { grid-column: 1 / -1; order: 3; gap: 4px 7px; }
+    .top-meta .badge { font-size: 8.5px; padding: 2px 5px; }
+    .top-actions { order: 2; gap: 5px; }
+    .top-actions .btn { padding: 4px 7px; font-size: 10px; }
+    .workspace { grid-template-columns: minmax(0, 1fr); }
+    .roster { display: none; max-height: 300px; }
+    .workspace.nav-open .roster { display: flex; }
+    .roster-scroll { max-height: 250px; }
+    .main { overflow: visible; min-width: 0; padding: 0 12px 20px; }
+    .hero { padding-top: 18px; }
+    .hero-stats { grid-template-columns: 1fr 1fr; }
+    .g2, .g3 { grid-template-columns: minmax(0, 1fr); }
+    .dock { max-height: 280px; }
+    .dock-cols { grid-template-columns: 1fr; }
+    .sec h2 { font-size: 18px; }
+    .sec-tag { display: none; }
+    .term-line { grid-template-columns: 62px 54px minmax(0, 1fr); }
+    .inv-wrap { flex-direction: column; }
+    .fixtures { width: 100%; min-width: 0; }
+    .slot-tip { left: auto; right: 0; width: 210px; }
+  }
+  @media (max-width: 480px) {
+    .brand-sub { display: none; }
+    .hero-stats { grid-template-columns: 1fr; }
+    .timeline li { grid-template-columns: 26px minmax(0, 1fr); }
+    .inv { grid-template-columns: repeat(3, 40px); }
+  }
+
+  .mobile-only { display: none; }
+  @media (max-width: 760px) { .mobile-only { display: inline-flex; } }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; scroll-behavior: auto !important; }
+  }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">跳到正文</a>
+
+<div class="app-shell" id="appShell">
+
+  <!-- ── 顶栏 ──────────────────────────────────────────────────────── -->
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 16 16" shape-rendering="crispEdges">
+          <rect x="0" y="0" width="16" height="16" fill="#08110d"/>
+          <rect x="1" y="2" width="6" height="12" fill="#5fd08a"/>
+          <rect x="2" y="3" width="4" height="10" fill="#0f1c17"/>
+          <rect x="9" y="2" width="6" height="12" fill="#d6a35c"/>
+          <rect x="10" y="3" width="4" height="10" fill="#0f1c17"/>
+          <rect x="7" y="7" width="2" height="2" fill="#e8e1d0"/>
+          <rect x="6" y="6" width="1" height="1" fill="#e8e1d0"/>
+          <rect x="6" y="9" width="1" height="1" fill="#e8e1d0"/>
+        </svg>
+      </span>
+      <div class="brand-text">
+        <div class="brand-name">MODSCAPE</div>
+        <div class="brand-sub">模组盛景 · LEGACY CONSOLE</div>
+      </div>
+    </div>
+
+    <div class="top-meta">
+      <span class="meta-item">HOST <b>NeoForge 21.1.x</b></span>
+      <span class="meta-item hide-md">MC <b>1.21.1</b></span>
+      <span class="meta-item hide-md">LANE <b>1.20.1 → 1.21.1</b></span>
+      <span class="badge badge-copper"><span class="dot dot-busy"></span>1.20.1 · ALPHA</span>
+      <span class="badge badge-moss"><span class="dot dot-open"></span>1.7.10 / 1.12.2 · BETA 保留</span>
+      <span class="badge badge-lapis">MIT</span>
+    </div>
+
+    <div class="top-actions">
+      <button class="btn btn-mini mobile-only" id="navToggle" type="button" aria-expanded="false" aria-controls="roster">章节</button>
+      <button class="btn theme-toggle" id="themeToggle" type="button" aria-label="切换到亮色主题">
+        <svg class="theme-icon" id="themeIcon" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"></svg>
+        <span id="themeLabel">亮色</span>
+      </button>
+    </div>
+  </header>
+
+  <div class="workspace" id="workspace">
+
+    <!-- ── 左栏：章节名册 ─────────────────────────────────────────── -->
+    <aside class="panel roster" id="roster" aria-label="章节导航">
+      <div class="panel-head">
+        <span>章节 / SECTIONS</span>
+        <span class="panel-count">11</span>
+      </div>
+      <nav class="roster-scroll" id="rosterNav">
+        <div class="roster-sep">展示 · SHOWCASE</div>
+        <a class="roster-row" href="#overview" data-section="overview">
+          <span class="roster-idx">01</span>
+          <span class="roster-main"><span class="roster-name">概览</span><span class="roster-sub">它是什么 · 解决什么问题</span></span>
+          <span class="dot dot-open" aria-hidden="true"></span>
+        </a>
+        <a class="roster-row" href="#support" data-section="support">
+          <span class="roster-idx">02</span>
+          <span class="roster-main"><span class="roster-name">支持范围</span><span class="roster-sub">版本矩阵 · 验收样本</span></span>
+          <span class="dot dot-busy" aria-hidden="true"></span>
+        </a>
+
+        <div class="roster-sep">原理 · HOW</div>
+        <a class="roster-row" href="#how" data-section="how">
+          <span class="roster-idx">03</span>
+          <span class="roster-main"><span class="roster-name">一句话原理</span><span class="roster-sub">识别 · 翻译 · 链接</span></span>
+          <span class="dot dot-open" aria-hidden="true"></span>
+        </a>
+        <a class="roster-row" href="#boot" data-section="boot">
+          <span class="roster-idx">04</span>
+          <span class="roster-main"><span class="roster-name">启动时序</span><span class="roster-sub">FML 看到 mod 之前</span></span>
+          <span class="dot dot-open" aria-hidden="true"></span>
+        </a>
+        <a class="roster-row" href="#passes" data-section="passes">
+          <span class="roster-idx">05</span>
+          <span class="roster-main"><span class="roster-name">翻译管线</span><span class="roster-sub">每一步在改什么</span></span>
+          <span class="dot dot-open" aria-hidden="true"></span>
+        </a>
+        <a class="roster-row" href="#runtime" data-section="runtime">
+          <span class="roster-idx">06</span>
+          <span class="roster-main"><span class="roster-name">运行时兼容层</span><span class="roster-sub">翻译之后还需要什么</span></span>
+          <span class="dot dot-open" aria-hidden="true"></span>
+        </a>
+
+        <div class="roster-sep">教程 · TUTORIAL</div>
+        <a class="roster-row" href="#start" data-section="start">
+          <span class="roster-idx">07</span>
+          <span class="roster-main"><span class="roster-name">快速开始</span><span class="roster-sub">玩家安装 · 开发者构建</span></span>
+          <span class="dot dot-open" aria-hidden="true"></span>
+        </a>
+        <a class="roster-row" href="#observe" data-section="observe">
+          <span class="roster-idx">08</span>
+          <span class="roster-main"><span class="roster-name">观测与排错</span><span class="roster-sub">报告 · 降级 · 缓存</span></span>
+          <span class="dot dot-warn" aria-hidden="true"></span>
+        </a>
+        <a class="roster-row" href="#faq" data-section="faq">
+          <span class="roster-idx">09</span>
+          <span class="roster-main"><span class="roster-name">常见问题</span><span class="roster-sub">为什么 · 能不能</span></span>
+          <span class="dot" aria-hidden="true"></span>
+        </a>
+
+        <div class="roster-sep">理念与贡献 · CONTRIBUTE</div>
+        <a class="roster-row" href="#philosophy" data-section="philosophy">
+          <span class="roster-idx">10</span>
+          <span class="roster-main"><span class="roster-name">理念</span><span class="roster-sub">三条底线 · 五条规则</span></span>
+          <span class="dot dot-open" aria-hidden="true"></span>
+        </a>
+        <a class="roster-row" href="#contribute" data-section="contribute">
+          <span class="roster-idx">11</span>
+          <span class="roster-main"><span class="roster-name">如何贡献</span><span class="roster-sub">流程 · 检查单 · 链接</span></span>
+          <span class="dot dot-open" aria-hidden="true"></span>
+        </a>
+      </nav>
+      <div class="roster-foot">
+        <span>MODSCAPE · <b>MIT</b></span>
+        <span>v0.5.x</span>
+      </div>
+    </aside>
+
+    <!-- ── 中栏：正文 ─────────────────────────────────────────────── -->
+    <main class="panel main" id="main" tabindex="-1">
+
+      <!-- 01 概览 -->
+      <section class="hero" id="overview">
+        <div class="hero-copy">
+          <span class="kicker">MODSCAPE · 模组盛景 / 1.20.1 LANE</span>
+          <h1>让 <span class="hl">1.20.1 Forge</span> 模组<br>在 <span class="hl2">NeoForge 1.21.1</span> 里继续运行</h1>
+          <p class="lede">
+            NeoForge 1.21.1 不认识 Forge 1.20.1 的模组。Modscape 在 FML 看到 mod 之前，
+            把 1.20.1 的 jar <strong>就地翻译</strong>成 1.21.1 的字节码和数据，再用一小组适配器
+            补齐真正变了的 API 语义。<strong>原始 jar 不改一个字节。</strong>
+          </p>
+          <div class="chips">
+            <span class="chip">加载前翻译</span>
+            <span class="chip">原 jar 只读</span>
+            <span class="chip">Mixin 一起重写</span>
+            <span class="chip">缺失符号软链接</span>
+            <span class="chip">翻译缓存</span>
+            <span class="chip">通用优先，不特判</span>
+          </div>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="#how">看它怎么工作</a>
+            <a class="btn" href="#start">快速开始</a>
+            <a class="btn btn-secondary" href="#support">支持范围</a>
+          </div>
+          <div class="hero-stats" aria-label="关键数据">
+            <div class="stat"><b>0</b><span>原 jar 修改字节</span></div>
+            <div class="stat"><b>8</b><span>保留的版本线</span></div>
+            <div class="stat"><b>0</b><span>按 mod 名的特殊分支（目标）</span></div>
+            <div class="stat"><b>MIT</b><span>开源许可</span></div>
+          </div>
+        </div>
+
+        <div class="hero-side">
+          <div class="demo" aria-label="翻译流程示意">
+            <div class="demo-head"><span>TRANSLATION CONSOLE</span><span class="demo-badge">示意</span></div>
+            <div class="demo-body">
+              <div class="demo-node bad">
+                <span class="demo-k">BEFORE</span>
+                <b>mods/1.20.1/foo.jar</b>
+                <small>Forge 47 · Minecraft 1.20.1</small>
+                <span class="demo-note">FML：版本不匹配</span>
+              </div>
+              <div class="demo-arrow"><span aria-hidden="true">→</span><small>loader</small></div>
+              <div class="demo-node">
+                <span class="demo-k">TRANSLATE</span>
+                <b>字节码 + 数据</b>
+                <small>类 · 成员 · Mixin · 配方 / 标签 / 模型</small>
+                <span class="demo-note good">原 jar 只读，结果进缓存</span>
+              </div>
+              <div class="demo-arrow"><span aria-hidden="true">→</span><small>addLocated</small></div>
+              <div class="demo-node good">
+                <span class="demo-k">AFTER</span>
+                <b>NeoForge 21.1 / MC 1.21.1</b>
+                <small>真实 1.21.1 类 · 真实注册表</small>
+                <span class="demo-note good">与原生 1.21.1 mod 共存</span>
+              </div>
+            </div>
+            <div class="demo-foot">示意面板。真实结果以 <code>logs/legacyconnector-report.txt</code> 为准。</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 02 支持范围 -->
+      <section class="sec" id="support">
+        <div class="sec-head">
+          <span class="sec-no">02</span>
+          <div class="sec-titles">
+            <span class="sec-kicker">SUPPORT MATRIX · ACCEPTANCE</span>
+            <h2>支持范围</h2>
+          </div>
+          <span class="sec-tag">SHOWCASE</span>
+        </div>
+
+        <p>本分支的主线只有一条：<strong>Forge 1.20.1 → NeoForge 1.21.1</strong>。上游成熟的 1.7.10 与 1.12.2 两条 Beta 线完整保留，1.6.4 及更早的版本线也按上游原样保留；本分支不对它们做改动。</p>
+
+        <div class="table-wrap">
+          <table>
+            <caption>版本矩阵 · 状态以仓库与报告为准</caption>
+            <thead>
+              <tr><th scope="col">版本线</th><th scope="col">状态</th><th scope="col">说明</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Forge 1.20.1 → NeoForge 1.21.1</strong></td>
+                <td><span class="tag tag-alpha">ALPHA · 主线</span></td>
+                <td>本分支的增强重点；按“能进世界完整游玩”的真实标准验收。</td>
+              </tr>
+              <tr>
+                <td><strong>Forge 1.7.10</strong></td>
+                <td><span class="tag tag-beta">BETA · 保留</span></td>
+                <td>上游最成熟的旧版本线之一；本分支不改动。</td>
+              </tr>
+              <tr>
+                <td><strong>Forge 1.12.2</strong></td>
+                <td><span class="tag tag-beta">BETA · 保留</span></td>
+                <td>上游 Beta 线；本分支不改动。</td>
+              </tr>
+              <tr>
+                <td><strong>Forge 1.6.4</strong></td>
+                <td><span class="tag tag-beta">BETA · 保留</span></td>
+                <td>薄前向层，复用 1.7.10 shim；上游线。</td>
+              </tr>
+              <tr>
+                <td><strong>Forge 1.5.2 / 1.4.7</strong></td>
+                <td><span class="tag tag-alpha">ALPHA · 保留</span></td>
+                <td>数值 ID 模型；上游线。</td>
+              </tr>
+              <tr>
+                <td><strong>Beta 1.7.3 / 1.2.5</strong></td>
+                <td><span class="tag tag-alpha">ALPHA · 保留</span></td>
+                <td>ModLoader / 早期 Forge；上游线。</td>
+              </tr>
+              <tr>
+                <td><strong>1.8 – 1.11.2</strong></td>
+                <td><span class="tag tag-out">不在范围</span></td>
+                <td>上游同样不支持。</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="note moss">
+          <b>范围声明：</b>本分支的代码改动只针对 1.20.1。1.7.10、1.12.2 及其他旧版本层保持上游原样，仍然可以正常使用；
+          不要为了某个 1.20.1 模组去改旧版本层。
+        </div>
+
+        <h3 style="margin:16px 0 2px;font-size:14px;color:var(--text)">验收样本 <span style="color:var(--text-dim);font-weight:400;font-size:10px">/ 仅作测试夹具，不写进代码逻辑</span></h3>
+        <div class="inv-wrap">
+          <div class="inv" aria-label="验收样本物品栏">
+            <button class="slot" type="button" aria-label="Kaleidoscope Cookery 1.6.0，Forge 1.20.1">
+              <svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
+                <rect x="2" y="5" width="12" height="2" fill="#8fb3a3"/>
+                <rect x="3" y="7" width="10" height="6" fill="#5f7a6d"/>
+                <rect x="4" y="8" width="8" height="4" fill="#d6a35c"/>
+                <rect x="0" y="6" width="2" height="2" fill="#8fb3a3"/>
+                <rect x="14" y="6" width="2" height="2" fill="#8fb3a3"/>
+                <rect x="7" y="2" width="2" height="2" fill="#e8e1d0"/>
+                <rect x="5" y="3" width="1" height="1" fill="#e8e1d0"/>
+              </svg>
+              <span class="count">1.20.1</span>
+              <span class="slot-tip" aria-hidden="true"><b>Kaleidoscope Cookery 1.6.0</b><span>Forge 1.20.1 · 厨具与食物</span><span>验收：加载、进世界、JEI 配方</span></span>
+            </button>
+            <button class="slot" type="button" aria-label="Kaleidoscope ChineseFood 1.1.14，Forge 1.20.1">
+              <svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
+                <rect x="2" y="7" width="12" height="2" fill="#d6a35c"/>
+                <rect x="3" y="9" width="10" height="2" fill="#8fb3a3"/>
+                <rect x="4" y="11" width="8" height="1" fill="#5f7a6d"/>
+                <rect x="5" y="12" width="6" height="1" fill="#5f7a6d"/>
+                <rect x="5" y="5" width="6" height="2" fill="#e8e1d0"/>
+                <rect x="6" y="4" width="4" height="1" fill="#e8e1d0"/>
+                <rect x="7" y="2" width="2" height="1" fill="#8fb3a3"/>
+              </svg>
+              <span class="count">1.20.1</span>
+              <span class="slot-tip" aria-hidden="true"><b>Kaleidoscope ChineseFood 1.1.14</b><span>Forge 1.20.1 · 中式食物</span><span>验收：加载、进世界、JEI 配方</span></span>
+            </button>
+            <button class="slot" type="button" aria-label="Kaleidoscope Sauce 0.2.1，Forge 1.20.1">
+              <svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
+                <rect x="6" y="1" width="4" height="2" fill="#8fb3a3"/>
+                <rect x="5" y="3" width="6" height="2" fill="#5f7a6d"/>
+                <rect x="4" y="5" width="8" height="9" fill="#a1332f"/>
+                <rect x="5" y="7" width="6" height="4" fill="#f0b6b4"/>
+                <rect x="5" y="12" width="6" height="1" fill="#e8e1d0"/>
+              </svg>
+              <span class="count">1.20.1</span>
+              <span class="slot-tip" aria-hidden="true"><b>Kaleidoscope Sauce 0.2.1</b><span>Forge 1.20.1 · 酱料</span><span>验收：加载、进世界、JEI 配方</span></span>
+            </button>
+            <button class="slot" type="button" aria-label="JEI 19.x，NeoForge 1.21.1">
+              <svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
+                <rect x="2" y="2" width="12" height="12" fill="#4a6fa5"/>
+                <rect x="3" y="3" width="10" height="10" fill="#e8e1d0"/>
+                <rect x="4" y="4" width="3" height="3" fill="#5bc0de"/>
+                <rect x="9" y="4" width="3" height="3" fill="#5fd08a"/>
+                <rect x="4" y="9" width="3" height="3" fill="#d6a35c"/>
+                <rect x="9" y="9" width="3" height="3" fill="#d9534f"/>
+              </svg>
+              <span class="count">19.x</span>
+              <span class="slot-tip" aria-hidden="true"><b>JEI 19.x</b><span>NeoForge 1.21.1 · 配方查看</span><span>验收：能识别 1.20.1 mod 的配方</span></span>
+            </button>
+            <span class="slot empty" aria-hidden="true"></span>
+            <span class="slot empty" aria-hidden="true"></span>
+            <span class="slot empty" aria-hidden="true"></span>
+            <span class="slot empty" aria-hidden="true"></span>
+            <span class="slot empty" aria-hidden="true"></span>
+          </div>
+          <ul class="fixtures">
+            <li><b>Kaleidoscope Cookery 1.6.0</b><span>Forge 1.20.1</span></li>
+            <li><b>Kaleidoscope ChineseFood 1.1.14</b><span>Forge 1.20.1</span></li>
+            <li><b>Kaleidoscope Sauce 0.2.1</b><span>Forge 1.20.1</span></li>
+            <li><b>JEI 19.x</b><span>NeoForge 1.21.1</span></li>
+          </ul>
+        </div>
+        <div class="note">
+          <b>验收标准：</b>三个 mod 正常加载、能进世界完整游玩，JEI 能识别它们的配方。
+          样本只用于测试，不构成按 mod 名写死的兼容分支。
+        </div>
+      </section>
+
+      <!-- 03 一句话原理 -->
+      <section class="sec" id="how">
+        <div class="sec-head">
+          <span class="sec-no">03</span>
+          <div class="sec-titles">
+            <span class="sec-kicker">IDENTIFY · TRANSLATE · LINK</span>
+            <h2>一句话原理：逐层翻译</h2>
+          </div>
+          <span class="sec-tag">HOW</span>
+        </div>
+
+        <div class="grid g3">
+          <div class="card moss">
+            <span class="k">01 / IDENTIFY</span>
+            <h3>识别</h3>
+            <p>FML 启动时，Loader 抢在官方 mods 目录扫描之前看到每个 jar。读 <code>mods.toml</code>、依赖的 <code>forge</code> / <code>minecraft</code> 版本范围、类文件里的 SRG 名，判断它是 1.20.1 Forge 模组还是 1.21.1 原生模组。</p>
+          </div>
+          <div class="card copper">
+            <span class="k">02 / TRANSLATE</span>
+            <h3>翻译</h3>
+            <p>对 1.20.1 的 jar 做一整套字节码与资源转换：类名 / 成员名、方法描述符、API 调用、Forge 类、Mixin 注解与注入点、配方 / 标签 / 模型 / 语言 / 包格式。翻译后的 jar 才是 FML 看到的“模组文件”。</p>
+          </div>
+          <div class="card diamond">
+            <span class="k">03 / LINK</span>
+            <h3>链接</h3>
+            <p>翻译只解决了“名字对得上”。真正运行还需要运行时兼容层：用原生 1.21.1 代码实现 1.20.1 的 Forge API 门面、事件总线、注册表、容器能力、JEI 桥等。类加载到哪，helper 就链接到哪。</p>
+          </div>
+        </div>
+
+        <div class="note">
+          <b>和 1.7.10 / 1.12.2 层的区别：</b>那两层用的是“旧版模拟层”，模组看到的是手写的旧版类。
+          1.20.1 这一层不是——它把 1.20.1 的字节码<strong>原地重映射到真实的 1.21.1 类</strong>上，
+          只有 1.20.1 有、1.21.1 没有的 Forge API 才由运行时门面补上。
+          这让 1.20.1 模组能和原生 1.21.1 模组共用同一套真实世界对象、注册表和渲染管线。
+        </div>
+      </section>
+
+      <!-- 04 启动时序 -->
+      <section class="sec" id="boot">
+        <div class="sec-head">
+          <span class="sec-no">04</span>
+          <div class="sec-titles">
+            <span class="sec-kicker">BOOT SEQUENCE</span>
+            <h2>启动时序：在 FML 发现 mod 之前</h2>
+          </div>
+          <span class="sec-tag">HOW</span>
+        </div>
+
+        <ol class="timeline">
+          <li>
+            <span class="tl-no" aria-hidden="true">1</span>
+            <div>
+              <b>FML 启动，加载候选定位器</b>
+              <span class="where">LegacyModLocator</span>
+              <p>以比官方 mods 目录扫描更高的优先级运行，拿到启动上下文，能提前认领 jar，避免 FML 直接以“为旧版 Forge 构建”拒绝。</p>
+            </div>
+          </li>
+          <li>
+            <span class="tl-no" aria-hidden="true">2</span>
+            <div>
+              <b>逐个检查 mods 目录里的 jar</b>
+              <span class="where">LegacyJarInspector / LegacyModDecl</span>
+              <p>读 <code>mods.toml</code>、依赖声明和类文件的命名空间。1.20.1 Forge jar 进入翻译；1.21.1 原生 jar 原样放行。</p>
+            </div>
+          </li>
+          <li>
+            <span class="tl-no" aria-hidden="true">3</span>
+            <div>
+              <b>查翻译缓存</b>
+              <span class="where">run*/.legacyconnector/cache</span>
+              <p>缓存键包含输入 jar 的摘要、模组集和 loader 构建。命中就直接用；没命中就翻译，成功后原子写入，原 jar 不动。</p>
+            </div>
+          </li>
+          <li>
+            <span class="tl-no" aria-hidden="true">4</span>
+            <div>
+              <b>翻译字节码</b>
+              <span class="where">Forge1201Transformer</span>
+              <p>在一个管线里完成类 / 成员重映射、调用改写、Mixin 重写、软链接、最终方法处理、容器桥、数据 / 资源转换，并收集报告。</p>
+            </div>
+          </li>
+          <li>
+            <span class="tl-no" aria-hidden="true">5</span>
+            <div>
+              <b>提交翻译后的 jar</b>
+              <span class="where">ILaunchContext.addLocated</span>
+              <p>FML 把翻译后的 jar 当作一个普通的 NeoForge 模组发现；原 1.20.1 jar 不再进入后续加载流程。</p>
+            </div>
+          </li>
+          <li>
+            <span class="tl-no" aria-hidden="true">6</span>
+            <div>
+              <b>Mixin 启动</b>
+              <span class="where">Mixin1201</span>
+              <p>重写后的 mixin 配置、注解、目标、<code>@At</code>、refmap 生效；必要时把处理器搬移到运行时 hook。</p>
+            </div>
+          </li>
+          <li>
+            <span class="tl-no" aria-hidden="true">7</span>
+            <div>
+              <b>模组构造与注册</b>
+              <span class="where">Forge 1.20.1 facades</span>
+              <p>翻译后的代码调 <code>DeferredRegister</code>、注册事件、能力、网络等；运行时门面把它们接到真实的 NeoForge 1.21.1 上。</p>
+            </div>
+          </li>
+          <li>
+            <span class="tl-no" aria-hidden="true">8</span>
+            <div>
+              <b>进入游戏</b>
+              <span class="where">NeoForge 21.1 / MC 1.21.1</span>
+              <p>翻译模组和原生模组共享同一套注册表、世界对象、渲染管线。软链接或降级项在用到时记录到日志 / 报告。</p>
+            </div>
+          </li>
+        </ol>
+      </section>
+
+      <!-- 05 翻译管线 -->
+      <section class="sec" id="passes">
+        <div class="sec-head">
+          <span class="sec-no">05</span>
+          <div class="sec-titles">
+            <span class="sec-kicker">TRANSLATION PASSES</span>
+            <h2>翻译管线：每一步在改什么</h2>
+          </div>
+          <span class="sec-tag">HOW</span>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <caption>通用的“旧调用 → 新实现”机制；不按 mod 名写分支</caption>
+            <thead>
+              <tr><th scope="col" style="width:18%">步骤</th><th scope="col">做什么</th><th scope="col" style="width:27%">典型实现</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>名称与描述符</strong></td>
+                <td>先把 1.20.1 的 SRG 名换成 Mojang 名，再套 1.21.1 的类 / 成员改名表。方法描述符（参数 / 返回类型）跟着一起改；构造器签名变了就改成工厂调用。</td>
+                <td><code>mc-classes.tsv</code><br><code>mc-members.tsv</code><br><code>forge-members.tsv</code></td>
+              </tr>
+              <tr>
+                <td><strong>调用改写</strong></td>
+                <td>1.21.1 里方法还在但语义 / 参数变了，就把调用点重定向到一个 helper。表里每一行是“旧调用 → 新 helper”，有的带参数适配，有的改返回值类型。</td>
+                <td><code>mc-calls.tsv</code><br><code>forge-call-rewrites.tsv</code><br><code>CallRewrites1201</code></td>
+              </tr>
+              <tr>
+                <td><strong>软链接</strong></td>
+                <td>1.21.1 完全没了的符号，替换成“先用默认值 / 抛异常”的替身，并记录一次。模组仍能加载，只有真正用到这个功能时才失败，而不是整个模组拒绝启动。</td>
+                <td><code>SoftLink1201</code><br><code>SoftLink1201Runtime</code></td>
+              </tr>
+              <tr>
+                <td><strong>Mixin 重写</strong></td>
+                <td>重写注解里的目标类 / 方法名、<code>@At</code> 目标、选择器签名；处理继承来的 <code>@Shadow</code>；目标被搬家时把处理器提取成运行时 hook。所有记录写进 <code>mixin-hooks.json</code>。</td>
+                <td><code>Mixin1201</code><br>M / A / R / T 行</td>
+              </tr>
+              <tr>
+                <td><strong>数据与资源</strong></td>
+                <td>配方、标签、模型、语言、复数目录、包格式、模型旋转角等按 1.21.1 的结构转换；不可转换的项单独计数并报告。</td>
+                <td><code>DataConverter1201</code><br><code>ResourceCheck</code></td>
+              </tr>
+              <tr>
+                <td><strong>最终方法 / AT</strong></td>
+                <td>1.21.1 把某些方法改成 final 后，模组原本的 override 会失效。为真实被 override 的成员生成 <code>public-f</code> access transformer 行，让 JVM 接受。</td>
+                <td><code>FinalOverrides1201</code><br><code>mc-final.index.gz</code></td>
+              </tr>
+              <tr>
+                <td><strong>容器桥</strong></td>
+                <td>1.20.2 起 <code>BaseContainerBlockEntity</code> 把 <code>getItems/setItems</code> 变成抽象方法。给旧容器生成实现：能安全映射时用 <code>Container</code> 的实时视图，否则用真实 <code>NonNullList</code> 存储，避免递归。</td>
+                <td><code>ContainerItems1201</code><br><code>LegacyContainerItems</code></td>
+              </tr>
+              <tr>
+                <td><strong>Jar-in-Jar</strong></td>
+                <td>嵌在里面的 jar（例如库模组）单独翻译、单独提交；父 jar 的依赖关系和事件扇出一起处理。</td>
+                <td><code>LegacyModLocator</code><br>嵌套模组 ID 列表</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 06 运行时兼容层 -->
+      <section class="sec" id="runtime">
+        <div class="sec-head">
+          <span class="sec-no">06</span>
+          <div class="sec-titles">
+            <span class="sec-kicker">RUNTIME ADAPTERS</span>
+            <h2>运行时兼容层：为什么翻译完还要它</h2>
+          </div>
+          <span class="sec-tag">HOW</span>
+        </div>
+
+        <p>翻译解决“名字对得上”，但 1.20.1 的很多行为在 1.21.1 已经没有对应实现。运行时层是一组<strong>原生 1.21.1 代码</strong>，由翻译后的调用点直接链接，或者由门面在注册 / 事件 / 渲染时接入。</p>
+
+        <div class="grid g3">
+          <div class="card moss">
+            <span class="k">API</span>
+            <h3>Forge 门面与事件</h3>
+            <p><code>ForgeApi1201</code> 等类实现旧版 <code>DeferredRegister</code>、<code>RegistryObject</code>、<code>IForgeRegistry</code>、事件总线、生命周期回调；把旧 Forge 事件转发到 NeoForge 1.21.1 的事件系统。</p>
+          </div>
+          <div class="card copper">
+            <span class="k">REGISTRY</span>
+            <h3>注册表桥</h3>
+            <p>旧模组的注册顺序与 1.21.1 不同：门面负责延迟、重放注册事件、把 <code>RegistryObject</code> / <code>DeferredHolder</code> 暴露成翻译代码期望的类型。注册失败会进入报告，不静默吞掉。</p>
+          </div>
+          <div class="card diamond">
+            <span class="k">CONTENT</span>
+            <h3>容器与能力</h3>
+            <p>把旧容器暴露成 NeoForge capability（物品 / 流体 / 能量），实现 <code>getItems/setItems</code>、合成 / 熔炉进度、物品处理；避免“方块能放、界面打不开”。</p>
+          </div>
+          <div class="card lapis">
+            <span class="k">MEDIA</span>
+            <h3>音频 / 食物 / 物品</h3>
+            <p>Ogg 解码换成 1.21.1 的浮点采样流；食物数据改成 <code>DataComponents.FOOD</code>；鱼桶、刷怪蛋等消失的成员用兼容子类补回。</p>
+          </div>
+          <div class="card torch">
+            <span class="k">RENDER</span>
+            <h3>渲染与 UI</h3>
+            <p>精灵加载钩子、GUI 覆盖层 id / 方法句柄、模型与旋转角、物品渲染回调。渲染兼容只做通用适配；模组自己的投影 / 命中数学坏了不属于这一层。</p>
+          </div>
+          <div class="card">
+            <span class="k">JEI</span>
+            <h3>JEI 15 → 19</h3>
+            <p>用 1.20.1 JEI 的插件接口驱动 1.21.1 JEI：配方类型、催化剂、信息页都走模组自己的插件，不按模组建专用分类。</p>
+          </div>
+        </div>
+
+        <div class="grid g2" style="margin-top:10px">
+          <div class="card moss">
+            <span class="k">CAN</span>
+            <h3>通用翻译能覆盖</h3>
+            <ul>
+              <li>Minecraft 1.20.1 → 1.21.1 的类 / 成员改名、签名变化、record 访问器。</li>
+              <li>Forge 47 → NeoForge 21.1 的注册表、事件、能力、生命周期门面。</li>
+              <li>Mixin 的目标 / 注解 / 注入点重写，以及目标搬家时的运行时 hook。</li>
+              <li>配方、标签、模型、语言、资源包格式、模型旋转。</li>
+              <li>1.20.1 JEI 插件接口到 1.21.1 JEI 的桥。</li>
+              <li>缺失符号的软链接：加载成功，局部功能失败并可观测。</li>
+            </ul>
+          </div>
+          <div class="card redstone">
+            <span class="k">CANNOT</span>
+            <h3>超出通用机制的部分</h3>
+            <ul>
+              <li><strong>另一个模组自己的 API 变了</strong>：1.20.1 附属模组编译时依赖旧版上游，属于下游模组的适配问题，不能按模组 id 加桥。</li>
+              <li><strong>反射 / 字符串类名 / ASM</strong>：只有能识别的模式会被重映射，动态生成的代码可能绕过翻译。</li>
+              <li><strong>原生库 / 平台相关代码</strong>：JNI、系统调用、旧版 OpenGL 假设。</li>
+              <li><strong>模组自己的渲染 / 投影 / 命中数学</strong>：翻译层不会读心，也不会为某个界面写专用补丁。</li>
+              <li><strong>已被删除且无等价 API 的功能</strong>：软链接只能保证“不拖垮整个模组”，不能凭空实现。</li>
+              <li><strong>反编译 / 重打包别人的 jar</strong>：不做“修好的副本”，只使用上游自己的新版构建。</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="note">
+          <b>判断标准：</b>修的是<em>通用机制</em>（重映射表、API 门面、Mixin 规则、数据包转换、JEI 桥），还是
+          <em>某个模组的一条路径</em>？前者可以进层，后者不做。
+        </div>
+      </section>
+
+      <!-- 07 快速开始 -->
+      <section class="sec" id="start">
+        <div class="sec-head">
+          <span class="sec-no">07</span>
+          <div class="sec-titles">
+            <span class="sec-kicker">TUTORIAL · INSTALL &amp; BUILD</span>
+            <h2>快速开始</h2>
+          </div>
+          <span class="sec-tag">TUTORIAL</span>
+        </div>
+
+        <div class="start-grid">
+          <div class="start-col">
+            <span class="k">PLAYER</span>
+            <h3>玩家安装</h3>
+            <ol class="steps">
+              <li><span>安装 <b>NeoForge 21.1.x</b>（Minecraft 1.21.1，Java 21）。</span></li>
+              <li><span>把 <code>legacyconnector-&lt;version&gt;.jar</code> 放进 <code>mods/</code>。</span></li>
+              <li><span>把 1.20.1 的 Forge mod 及它依赖的库放进 <code>mods/1.20.1/</code>。1.7.10 / 1.12.2 的旧 mod 分别放 <code>mods/1.7.10/</code>、<code>mods/1.12.2/</code>。</span></li>
+              <li><span>把 <b>1.21.1 的 JEI</b> 放进 <code>mods/</code>（不要放 1.20.1 的 JEI）。</span></li>
+              <li><span>启动。首次启动会翻译每个旧 jar，之后走缓存。</span></li>
+              <li><span>看 <code>logs/legacyconnector-report.txt</code>：每个 jar 的识别结果、未解析引用、合成 API 都在里面。</span></li>
+            </ol>
+            <div class="note red" style="margin-bottom:0">
+              <b>注意：</b>同一个 mod 不要同时放 1.20.1 版和 1.21.1 原生版——modId 相同，会冲突。
+            </div>
+          </div>
+
+          <div class="start-col">
+            <span class="k">DEVELOPER</span>
+            <h3>开发者构建</h3>
+            <p style="margin:0 0 6px;font-size:11px;color:var(--text-muted)">需要 <b>JDK 21</b> + <b>Gradle 8.8</b>。</p>
+            <div class="codeblock">
+              <button class="copy" type="button" data-copy="cmd-build">复制</button>
+              <pre id="cmd-build">./gradlew build
+./gradlew runClient      # 测试 mod 放 run/mods
+                         # 1.20.1 的放 run/mods/1.20.1/
+./gradlew bundleJar      # build/dist/legacyconnector-…jar</pre>
+            </div>
+            <div class="note" style="margin-bottom:0">
+              <b>国内网络</b>如果卡在 Gradle 发行包，可先下载 Gradle 8.8 到本地，
+              或把 <code>gradle/wrapper/gradle-wrapper.properties</code> 的 <code>distributionUrl</code> 换成本地镜像。
+            </div>
+          </div>
+        </div>
+
+        <div class="grid g3" style="margin-top:10px">
+          <div class="card">
+            <span class="k">CONFIG</span>
+            <h3>配置文件</h3>
+            <p><code>config/legacyconnector.properties</code>。显示名是「模组盛景 / Modscape」，内部 <code>mod_id</code> 仍是 <code>legacyconnector</code>；改内部 ID 会破坏既有配置与缓存。</p>
+          </div>
+          <div class="card">
+            <span class="k">CACHE</span>
+            <h3>翻译缓存</h3>
+            <p><code>run*/.legacyconnector/cache</code>。缓存键 = jar 摘要 + 模组集 + loader 构建。改过 loader / 映射表后要删缓存，否则会继续用旧翻译。</p>
+          </div>
+          <div class="card">
+            <span class="k">REPORT</span>
+            <h3>先看报告</h3>
+            <p><code>logs/legacyconnector-report.txt</code> 每个模组一节：翻译了多少类、多少调用被改写、Mixin 选择器、数据转换、未解析链接、软链接。先看这里，再看 <code>latest.log</code>。</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 08 观测与排错 -->
+      <section class="sec" id="observe">
+        <div class="sec-head">
+          <span class="sec-no">08</span>
+          <div class="sec-titles">
+            <span class="sec-kicker">OBSERVE &amp; TROUBLESHOOT</span>
+            <h2>观测与排错</h2>
+          </div>
+          <span class="sec-tag">TUTORIAL</span>
+        </div>
+
+        <div class="grid g3">
+          <div class="card moss">
+            <span class="k">REPORT</span>
+            <h3>每个模组一节</h3>
+            <p><code>logs/legacyconnector-report.txt</code>：翻译了多少类、多少调用被改写、Mixin 选择器精确 / 重签 / 搬移 / 丢弃、数据转换计数、未解析链接、软链接、事件订阅提示。</p>
+          </div>
+          <div class="card torch">
+            <span class="k">DEGRADED</span>
+            <h3>运行时降级</h3>
+            <p>软链接真正被执行、Mixin 没注入、覆盖层没应用等，都会以 <code>LegacyConnector/Degraded</code> 记录；这是“加载成功但功能坏了”的主要证据。</p>
+          </div>
+          <div class="card copper">
+            <span class="k">CACHE</span>
+            <h3>翻译缓存</h3>
+            <p>缓存按 jar 摘要 + 模组集 + loader 构建编键。改过 loader / 重映射表后要删 <code>run*/.legacyconnector/cache</code>，否则会继续用旧翻译——这是最容易误判的坑之一。</p>
+          </div>
+        </div>
+
+        <div class="note">
+          <b>诊断开关：</b>所有 <code>-Dlegacyconnector.*</code> 系统属性的类型、默认值和作用见 wiki 的
+          <em>Diagnostic switches</em> 页。客户端没跑过、JEI 没点开过，就写“未测试”——能加载不等于行为正确。
+        </div>
+      </section>
+
+      <!-- 09 常见问题 -->
+      <section class="sec" id="faq">
+        <div class="sec-head">
+          <span class="sec-no">09</span>
+          <div class="sec-titles">
+            <span class="sec-kicker">FREQUENTLY ASKED</span>
+            <h2>常见问题</h2>
+          </div>
+          <span class="sec-tag">TUTORIAL</span>
+        </div>
+
+        <details class="faq">
+          <summary>为什么不直接把 1.20.1 的 jar 丢进 mods/？</summary>
+          <p>因为它面向 Forge 47 / 1.20.1 编译，1.21.1 的 NeoForge 21.1 在包名、事件、Data Components、配方格式上都不同。必须在 FML 加载前翻译。</p>
+        </details>
+        <details class="faq">
+          <summary>JEI 为什么能认出 1.20.1 mod 的配方？</summary>
+          <p>mod 自带的 JEI 15 插件被保留，通用适配层把 JEI 15 的调用翻译到 JEI 19。不是给每个 mod 重写一套 JEI 页面；也从不按 mod 创建专属分类。</p>
+        </details>
+        <details class="faq">
+          <summary>1.7.10 / 1.12.2 还能用吗？</summary>
+          <p>能。它们是上游的 Beta 线，完整保留；本分支不改动这两层，插件和 mod 仍按原方式工作。</p>
+        </details>
+        <details class="faq">
+          <summary>为什么“1.21.1 的原版本体 + 1.20.1 的附属 mod”不保证？</summary>
+          <p>因为附属 mod 是针对 1.20.1 版本体的 API 编译的。本体升到 1.21.1 时改了自己的方法签名（例如 ChineseFood 的 <code>extractItem(Player)</code> 变成了 <code>extractItem(Player, ItemStack)</code>）。这不是 Minecraft / Forge API 的变化，兼容层不负责翻译<strong>另一个 mod 的 API</strong>。这是下游 mod 的适配问题，不是兼容层该按 mod 名写死桥接去兜的。</p>
+          <p>修法只有两个：下游 mod 自己适配新版本体，或本体和附属都用 1.20.1。</p>
+        </details>
+        <details class="faq">
+          <summary>能保证所有 1.20.1 mod 都能跑吗？</summary>
+          <p>不能。1.20.1 管线目前是 Alpha；深度 mixin 到 vanilla 内部、依赖旧渲染管线的 mod 可能“能加载但行为不对”。先备份世界。</p>
+        </details>
+        <details class="faq">
+          <summary>显示名和内部 ID 为什么不一样？</summary>
+          <p>显示名是 <strong>模组盛景 / Modscape</strong>；内部 <code>mod_id</code> 仍是 <code>legacyconnector</code>，配置在 <code>config/legacyconnector.properties</code>，缓存目录是 <code>run*/.legacyconnector/cache</code>。改内部 ID 会破坏既有配置与缓存。</p>
+        </details>
+        <details class="faq">
+          <summary>改过 loader 之后为什么还是旧行为？</summary>
+          <p>翻译结果按 jar 摘要 + 模组集 + loader 构建缓存。改过 loader、链接器、stubber 或 shim 后，删掉 <code>run*/.legacyconnector/cache</code>，否则会复用旧翻译。</p>
+        </details>
+      </section>
+
+      <!-- 10 理念 -->
+      <section class="sec" id="philosophy">
+        <div class="sec-head">
+          <span class="sec-no">10</span>
+          <div class="sec-titles">
+            <span class="sec-kicker">PHILOSOPHY · THREE BOTTOM LINES</span>
+            <h2>理念：三条底线</h2>
+          </div>
+          <span class="sec-tag">CONTRIBUTE</span>
+        </div>
+
+        <div class="rules-3">
+          <div class="rule-card">
+            <span class="mark" aria-hidden="true">×</span>
+            <h3>不特判</h3>
+            <p>不按 mod 名写分支，不硬编码类名，不给某个 mod 写专属 JEI 分类 / 配方转换 / mixin。测试挂了，就修它暴露的通用机制。</p>
+          </div>
+          <div class="rule-card">
+            <span class="mark" aria-hidden="true">▣</span>
+            <h3>不改 jar</h3>
+            <p>原始 jar 不落地修改；翻译结果只进缓存。不做“修好的副本”，只使用上游自己的新版构建。</p>
+          </div>
+          <div class="rule-card">
+            <span class="mark" aria-hidden="true">!</span>
+            <h3>不假装成功</h3>
+            <p>能加载不等于行为正确。客户端没跑过、JEI 没点开过，就写“未测试”。软链接与降级要如实记录。</p>
+          </div>
+        </div>
+
+        <h3 style="margin:16px 0 4px;font-size:14px;color:var(--text)">五条设计规则</h3>
+        <div class="grid g2">
+          <div class="card moss">
+            <span class="k">01 / GENERIC FIRST</span>
+            <h3>通用优先</h3>
+            <p>实现 / 合成缺失的 Forge 47 API，让所有用它的 mod 一起受益。</p>
+          </div>
+          <div class="card copper">
+            <span class="k">02 / NATIVE HOOKS</span>
+            <h3>原生扩展点</h3>
+            <p>旧内容通过 1.21.1 的注册表、数据包、capabilities、biome modifier 进入游戏，不另起一套世界。</p>
+          </div>
+          <div class="card diamond">
+            <span class="k">03 / THEIR CODE</span>
+            <h3>跑 mod 自己的代码</h3>
+            <p>调用原始回调，不手工重写 mod 的行为。</p>
+          </div>
+          <div class="card torch">
+            <span class="k">04 / DON'T SINK THE HOST</span>
+            <h3>不拖垮宿主</h3>
+            <p>旧生成器 / 渲染器 / 处理器抛异常时，限流记日志并跳过。</p>
+          </div>
+          <div class="card lapis">
+            <span class="k">05 / REAL BEHAVIOUR</span>
+            <h3>真实行为，不是空壳</h3>
+            <p>只能 no-op 的成员要说明原因。</p>
+          </div>
+          <div class="card redstone">
+            <span class="k">SCOPE</span>
+            <h3>只增强 1.20.1 通道</h3>
+            <p>1.7.10、1.12.2 及其他旧版本层原样保留，不修改；不在 <code>compat/</code> 下开 mod 专属例外。</p>
+          </div>
+        </div>
+
+        <div class="note">
+          <b>“不能搞特殊”：</b>让旧 mod 工作的方法是实现或合成它编译时使用的 legacy MC / Forge API。
+          本项目不允许任何按 mod 的例外——没有 per-mod 分支、硬编码 mod id / 类名、专属 JEI 分类、配方转换器、
+          针对某个 jar 的 mixin 或补丁副本。验收 mod 是夹具，不是代码路径；一个 mod 失败时，修它暴露的通用机制。
+        </div>
+      </section>
+
+      <!-- 11 如何贡献 -->
+      <section class="sec" id="contribute">
+        <div class="sec-head">
+          <span class="sec-no">11</span>
+          <div class="sec-titles">
+            <span class="sec-kicker">CONTRIBUTING · HOW TO HELP</span>
+            <h2>如何贡献</h2>
+          </div>
+          <span class="sec-tag">CONTRIBUTE</span>
+        </div>
+
+        <div class="grid g2">
+          <div class="card moss">
+            <span class="k">BEFORE YOU START</span>
+            <h3>先读接手文档</h3>
+            <ul>
+              <li><code>AGENTS.md</code> 的 “Taking over”。</li>
+              <li><code>tools/dev/agent-tasks/BRIEF.md</code>。</li>
+              <li><code>docs/agent-notes/README.md</code>；继续工作先看最新 <code>unfinished-*.md</code> 和新的 issue / 评论。</li>
+            </ul>
+          </div>
+          <div class="card copper">
+            <span class="k">REPRODUCE</span>
+            <h3>复现并保留证据</h3>
+            <ul>
+              <li>附 <code>logs/legacyconnector-report.txt</code>、<code>latest.log</code>、mod 列表与版本。</li>
+              <li>说清楚是在服务器、客户端还是只做了离线链接检查。</li>
+              <li>客户端没跑过、JEI 没点开过，就写“未测试”。</li>
+            </ul>
+          </div>
+          <div class="card diamond">
+            <span class="k">FIX THE MECHANISM</span>
+            <h3>修通用机制</h3>
+            <ul>
+              <li>重映射表、API shim、数据包转换、JEI 桥、mixin / refmap 处理。</li>
+              <li>不按 mod 名写分支；<code>check_mod_specific.py</code> 是底线，不是许可。</li>
+              <li><code>tools/dev/mod-specific-baseline.txt</code> 只能下降，不能扩展。</li>
+            </ul>
+          </div>
+          <div class="card torch">
+            <span class="k">VERIFY</span>
+            <h3>跑回归再提交</h3>
+            <ul>
+              <li><code>./gradlew check</code>（含 <code>check_mod_specific.py</code>）。</li>
+              <li><code>tools/dev/verify.sh</code> 对比 <code>tools/dev/verify/baseline.json</code>。</li>
+              <li><code>tools/dev/run-subset.sh &lt;片段&gt;</code> 跑 1–2 个 mod 的服务器自测。</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="codeblock" style="margin-top:10px">
+          <button class="copy" type="button" data-copy="cmd-dev">复制</button>
+          <pre id="cmd-dev"># 编译 + 检查
+./gradlew compileJava --rerun
+./gradlew generateShimIndex
+./gradlew check
+
+# 回归套件（对比基线）
+tools/dev/verify.sh
+tools/dev/verify.sh --update   # 只在你确认改动是预期的之后
+
+# 服务器自测
+tools/dev/run-subset.sh &lt;jar-name-fragment&gt;
+tools/dev/run-corpus.sh [dir]
+
+# 离线链接探针（无游戏）
+tools/compat/probe.py &lt;jar-dir&gt; [--mc 1.12.2]</pre>
+        </div>
+
+        <div class="grid g2" style="margin-top:10px">
+          <div class="card">
+            <span class="k">RULES</span>
+            <h3>贡献约定</h3>
+            <ul class="checklist" style="margin-top:6px">
+              <li><span class="mark">[x]</span><span>测试 mod 由用户提供且被 gitignore；<strong>绝不提交或再分发 mod jar</strong>。</span></li>
+              <li><span class="mark">[x]</span><span>一次只测一个 mod / 一族；用全新配置、世界和缓存。</span></li>
+              <li><span class="mark">[x]</span><span>推送、评论、发版、关 issue 需要维护者授权。</span></li>
+              <li><span class="mark">[x]</span><span>提交和回复里如实说明哪些没在游戏客户端测过。</span></li>
+            </ul>
+          </div>
+          <div class="card">
+            <span class="k">CHECKLIST</span>
+            <h3>提交前自查</h3>
+            <ul class="checklist" style="margin-top:6px">
+              <li><span class="mark">[ ]</span><span>已读接手文档与新 issue。</span></li>
+              <li><span class="mark">[ ]</span><span>问题已复现，报告 / 日志已保留。</span></li>
+              <li><span class="mark">[ ]</span><span>修的是通用机制，不是某个 mod 的路径。</span></li>
+              <li><span class="mark">[ ]</span><span><code>./gradlew check</code> 与 <code>verify.sh</code> 通过。</span></li>
+              <li><span class="mark">[ ]</span><span>测试范围与未测试项写清楚。</span></li>
+            </ul>
+          </div>
+        </div>
+
+        <footer class="foot">
+          <p>Modscape（模组盛景）是 <a href="https://github.com/kylepitcock/Legacy-Connector" target="_blank" rel="noopener">Legacy Connector</a>（MIT，上游 commit <code>2367f12</code>）的瘦身分支；社区分支，不是 Legacy Connector 的官方发行版。源码内容按上游 git blob SHA 全量校验。</p>
+          <p>页面为单文件静态 HTML，无外部依赖，可离线打开；所有图标为原创像素图，不使用 Mojang 素材。</p>
+          <div class="foot-links">
+            <a href="https://github.com/kylepitcock/Legacy-Connector" target="_blank" rel="noopener">上游仓库</a>
+            <a href="https://github.com/kylepitcock/Legacy-Connector/wiki" target="_blank" rel="noopener">上游 wiki</a>
+            <a href="https://github.com/Sinytra/Connector" target="_blank" rel="noopener">Sinytra Connector</a>
+            <a href="https://neoforged.net/" target="_blank" rel="noopener">NeoForge</a>
+            <a href="https://docs.neoforged.net/" target="_blank" rel="noopener">NeoForge 文档</a>
+            <a href="https://github.com/mezz/JustEnoughItems" target="_blank" rel="noopener">JEI</a>
+            <a href="https://modrinth.com/mod/legacyconnector" target="_blank" rel="noopener">上游 Modrinth</a>
+          </div>
+        </footer>
+      </section>
+    </main>
+
+    <!-- ── 右栏：项目档案 ─────────────────────────────────────────── -->
+    <aside class="panel side" aria-label="项目档案">
+      <div class="side-block">
+        <div class="side-title">项目档案 <span>PROJECT FILE</span></div>
+        <div class="kv"><span>项目</span><b>模组盛景 / Modscape</b></div>
+        <div class="kv"><span>内部 ID</span><b>legacyconnector</b></div>
+        <div class="kv"><span>宿主</span><b>NeoForge 21.1.x</b></div>
+        <div class="kv"><span>Minecraft</span><b>1.21.1</b></div>
+        <div class="kv"><span>主线</span><b>1.20.1 → 1.21.1</b></div>
+        <div class="kv"><span>工具链</span><b>JDK 21 · Gradle 8.8</b></div>
+        <div class="kv"><span>产物</span><b>build/dist/…jar</b></div>
+        <div class="kv"><span>配置</span><b>config/legacyconnector.properties</b></div>
+        <div class="kv"><span>缓存</span><b>run*/.legacyconnector/cache</b></div>
+        <div class="kv"><span>许可</span><b>MIT</b></div>
+        <div class="kv"><span>上游</span><b>Legacy Connector · 2367f12</b></div>
+      </div>
+
+      <div class="side-block">
+        <div class="side-title">版本状态 <span>MATRIX</span></div>
+        <div class="ver-row"><span class="dot dot-busy" aria-hidden="true"></span><b>1.20.1 → 1.21.1</b><span class="tag tag-alpha">主线</span></div>
+        <div class="ver-row"><span class="dot dot-open" aria-hidden="true"></span><b>1.7.10</b><span class="tag tag-beta">BETA</span></div>
+        <div class="ver-row"><span class="dot dot-open" aria-hidden="true"></span><b>1.12.2</b><span class="tag tag-beta">BETA</span></div>
+        <div class="ver-row"><span class="dot dot-open" aria-hidden="true"></span><b>1.6.4</b><span class="tag tag-beta">BETA</span></div>
+        <div class="ver-row"><span class="dot dot-warn" aria-hidden="true"></span><b>1.5.2 / 1.4.7</b><span class="tag tag-alpha">ALPHA</span></div>
+        <div class="ver-row"><span class="dot dot-warn" aria-hidden="true"></span><b>b1.7.3 / 1.2.5</b><span class="tag tag-alpha">ALPHA</span></div>
+        <div class="ver-row"><span class="dot dot-off" aria-hidden="true"></span><b>1.8 – 1.11.2</b><span class="tag tag-out">不支持</span></div>
+      </div>
+
+      <div class="side-block">
+        <div class="side-title">启动检查 <span>示例 · SAMPLE</span></div>
+        <div class="seg" aria-hidden="true">
+          <i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="doing"></i><i></i><i></i><i></i>
+        </div>
+        <div class="seg-cap"><span>4 / 8 完成</span><b>示例会话</b></div>
+        <ul class="todo">
+          <li class="done"><span class="mark">[x]</span>识别 jar</li>
+          <li class="done"><span class="mark">[x]</span>查缓存</li>
+          <li class="done"><span class="mark">[x]</span>重映射</li>
+          <li class="done"><span class="mark">[x]</span>调用改写</li>
+          <li class="doing"><span class="mark">[&gt;]</span>Mixin 重写</li>
+          <li><span class="mark">[ ]</span>数据转换</li>
+          <li><span class="mark">[ ]</span>注册表链接</li>
+          <li><span class="mark">[ ]</span>进入世界</li>
+        </ul>
+        <div class="seg-cap" style="margin-top:6px"><span>示意状态，非实时</span><span>真实结果看报告</span></div>
+      </div>
+
+      <div class="side-block">
+        <div class="side-title">三条底线 <span>RULES</span></div>
+        <div class="kv"><span>不特判</span><b>修通用机制</b></div>
+        <div class="kv"><span>不改 jar</span><b>结果只进缓存</b></div>
+        <div class="kv"><span>不假装成功</span><b>没测就写未测试</b></div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- ── 底栏终端 Drawer ──────────────────────────────────────────── -->
+  <section class="panel dock" aria-label="控制台面板">
+    <div class="dock-head">
+      <div class="dock-tabs" role="tablist" aria-label="底部面板">
+        <button class="dock-tab active" id="tab-log" role="tab" aria-selected="true" aria-controls="panel-log" tabindex="0" type="button">启动日志</button>
+        <button class="dock-tab" id="tab-cmd" role="tab" aria-selected="false" aria-controls="panel-cmd" tabindex="-1" type="button">命令速查</button>
+        <button class="dock-tab" id="tab-check" role="tab" aria-selected="false" aria-controls="panel-check" tabindex="-1" type="button">贡献检查单</button>
+      </div>
+      <div class="dock-actions">
+        <button class="btn btn-mini" id="dockToggle" type="button" aria-expanded="true" aria-controls="dockBody">收起</button>
+      </div>
+    </div>
+    <div class="dock-body" id="dockBody">
+      <div class="dock-panel" id="panel-log" role="tabpanel" aria-labelledby="tab-log">
+        <p class="dock-note">示例日志 · 仅示意格式，非实时；数字与真实运行无关，结果以 <code>logs/legacyconnector-report.txt</code> 为准。</p>
+        <div class="term">
+          <div class="term-line"><span class="term-time">[00:00.012]</span><span class="term-kind kind-init">INIT</span><span class="term-text">FML launch · NeoForge 21.1.x · Minecraft 1.21.1</span></div>
+          <div class="term-line"><span class="term-time">[00:00.084]</span><span class="term-kind kind-scan">SCAN</span><span class="term-text">mods/ · 1.21.1 native jars pass through</span></div>
+          <div class="term-line"><span class="term-time">[00:00.127]</span><span class="term-kind kind-scan">SCAN</span><span class="term-text">mods/1.20.1/ · forge 47 · mc 1.20.1</span></div>
+          <div class="term-line"><span class="term-time">[00:00.231]</span><span class="term-kind kind-cache">CACHE</span><span class="term-text">miss · key sha256:… + modset + loader build</span></div>
+          <div class="term-line"><span class="term-time">[00:00.480]</span><span class="term-kind kind-remap">REMAP</span><span class="term-text">classes · SRG → Mojang → 1.21.1</span></div>
+          <div class="term-line"><span class="term-time">[00:01.204]</span><span class="term-kind kind-rewrite">REWRITE</span><span class="term-text">call sites → runtime helpers</span></div>
+          <div class="term-line"><span class="term-time">[00:01.612]</span><span class="term-kind kind-mixin">MIXIN</span><span class="term-text">configs · targets / @At / refmap rewritten</span></div>
+          <div class="term-line"><span class="term-time">[00:02.043]</span><span class="term-kind kind-data">DATA</span><span class="term-text">recipes · tags · models · language converted</span></div>
+          <div class="term-line"><span class="term-time">[00:02.410]</span><span class="term-kind kind-softlink">SOFTLINK</span><span class="term-text">missing symbols replaced · recorded in report</span></div>
+          <div class="term-line"><span class="term-time">[00:02.530]</span><span class="term-kind kind-report">REPORT</span><span class="term-text">legacyconnector-report.txt written</span></div>
+          <div class="term-line"><span class="term-time">[00:02.612]</span><span class="term-kind kind-link">SUBMIT</span><span class="term-text">addLocated · translated jar · original untouched</span></div>
+          <div class="term-line"><span class="term-time">[00:03.104]</span><span class="term-kind kind-link">LINK</span><span class="term-text">ForgeApi1201 facades · DeferredRegister · capabilities</span></div>
+          <div class="term-line"><span class="term-time">[00:03.981]</span><span class="term-kind kind-game">GAME</span><span class="term-text">world join · runtime adapters active</span></div>
+          <div class="term-line"><span class="term-time">[00:04.020]</span><span class="term-kind kind-warn">WARN</span><span class="term-text">soft link used · <span class="warn">LegacyConnector/Degraded</span> · see report</span></div>
+        </div>
+      </div>
+
+      <div class="dock-panel" id="panel-cmd" role="tabpanel" aria-labelledby="tab-cmd" hidden>
+        <div class="dock-cols">
+          <div>
+            <h4>PLAYER</h4>
+            <div class="term">
+              <div class="term-line"><span class="term-time">mods/</span><span class="term-kind kind-link">LOADER</span><span class="term-text">legacyconnector-&lt;version&gt;.jar</span></div>
+              <div class="term-line"><span class="term-time">mods/1.20.1/</span><span class="term-kind kind-scan">MODS</span><span class="term-text">Forge 1.20.1 jars + libraries</span></div>
+              <div class="term-line"><span class="term-time">mods/</span><span class="term-kind kind-game">JEI</span><span class="term-text">1.21.1 JEI 19.x（不是 1.20.1 的）</span></div>
+              <div class="term-line"><span class="term-time">logs/</span><span class="term-kind kind-report">REPORT</span><span class="term-text">legacyconnector-report.txt</span></div>
+            </div>
+          </div>
+          <div>
+            <h4>DEVELOPER</h4>
+            <div class="codeblock" style="margin:0">
+              <button class="copy" type="button" data-copy="cmd-dock">复制</button>
+              <pre id="cmd-dock">./gradlew build
+./gradlew runClient
+./gradlew bundleJar
+tools/dev/verify.sh
+tools/dev/run-subset.sh &lt;fragment&gt;
+tools/compat/probe.py &lt;jar-dir&gt;</pre>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="dock-panel" id="panel-check" role="tabpanel" aria-labelledby="tab-check" hidden>
+        <div class="dock-cols">
+          <div>
+            <h4>BEFORE</h4>
+            <ul class="checklist">
+              <li><span class="mark doing">[&gt;]</span><span>读 <code>AGENTS.md</code> / <code>BRIEF.md</code> / <code>docs/agent-notes</code></span></li>
+              <li><span class="mark todo">[ ]</span><span>看新的 issue 与评论，再看最新 <code>unfinished-*.md</code></span></li>
+              <li><span class="mark todo">[ ]</span><span>复现问题，保留报告与日志</span></li>
+            </ul>
+          </div>
+          <div>
+            <h4>BEFORE MERGE</h4>
+            <ul class="checklist">
+              <li><span class="mark todo">[ ]</span><span>修通用机制，不加 mod 专属分支</span></li>
+              <li><span class="mark todo">[ ]</span><span><code>./gradlew check</code> + <code>tools/dev/verify.sh</code></span></li>
+              <li><span class="mark todo">[ ]</span><span>如实写明未在客户端测试的范围</span></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  var root = document.documentElement;
+  var themeBtn = document.getElementById('themeToggle');
+  var themeLabel = document.getElementById('themeLabel');
+  var themeIcon = document.getElementById('themeIcon');
+  var themeMeta = document.getElementById('themeColor');
+
+  var SUN = '<rect x="7" y="1" width="2" height="2" fill="currentColor"/><rect x="7" y="13" width="2" height="2" fill="currentColor"/><rect x="1" y="7" width="2" height="2" fill="currentColor"/><rect x="13" y="7" width="2" height="2" fill="currentColor"/><rect x="3" y="3" width="2" height="2" fill="currentColor"/><rect x="11" y="3" width="2" height="2" fill="currentColor"/><rect x="3" y="11" width="2" height="2" fill="currentColor"/><rect x="11" y="11" width="2" height="2" fill="currentColor"/><rect x="5" y="5" width="6" height="6" fill="currentColor"/><rect x="6" y="6" width="4" height="4" fill="#0b1110"/>';
+  var MOON = '<path d="M11 2 A6 6 0 1 0 14 11 A5 5 0 0 1 11 2 Z" fill="currentColor"/>';
+
+  function applyTheme(t, persist) {
+    root.dataset.theme = t;
+    var dark = t === 'dark';
+    themeLabel.textContent = dark ? '亮色' : '深色';
+    themeBtn.setAttribute('aria-label', dark ? '切换到亮色主题' : '切换到深色主题');
+    themeIcon.innerHTML = dark ? SUN : MOON;
+    if (themeMeta) themeMeta.setAttribute('content', dark ? '#0b1110' : '#e9e2d0');
+    if (persist) {
+      try { localStorage.setItem('modscape.theme', t); } catch (e) { /* ignore */ }
+    }
+  }
+
+  applyTheme(root.dataset.theme || 'dark', false);
+  themeBtn.addEventListener('click', function () {
+    applyTheme(root.dataset.theme === 'dark' ? 'light' : 'dark', true);
+  });
+
+  /* dock tabs */
+  var tabs = Array.prototype.slice.call(document.querySelectorAll('.dock-tab'));
+  var panels = Array.prototype.slice.call(document.querySelectorAll('.dock-panel'));
+
+  function selectTab(index, focus) {
+    tabs.forEach(function (tab, i) {
+      var on = i === index;
+      tab.classList.toggle('active', on);
+      tab.setAttribute('aria-selected', String(on));
+      tab.tabIndex = on ? 0 : -1;
+    });
+    panels.forEach(function (panel, i) { panel.hidden = i !== index; });
+    if (focus && tabs[index]) tabs[index].focus();
+  }
+
+  tabs.forEach(function (tab, i) {
+    tab.addEventListener('click', function () { selectTab(i, false); });
+    tab.addEventListener('keydown', function (event) {
+      if (event.key === 'ArrowRight') { selectTab((i + 1) % tabs.length, true); event.preventDefault(); }
+      if (event.key === 'ArrowLeft') { selectTab((i - 1 + tabs.length) % tabs.length, true); event.preventDefault(); }
+    });
+  });
+  selectTab(0, false);
+
+  /* dock collapse */
+  var shell = document.getElementById('appShell');
+  var dockToggle = document.getElementById('dockToggle');
+  dockToggle.addEventListener('click', function () {
+    var collapsed = shell.classList.toggle('dock-collapsed');
+    dockToggle.textContent = collapsed ? '展开' : '收起';
+    dockToggle.setAttribute('aria-expanded', String(!collapsed));
+  });
+
+  /* roster scrollspy */
+  var main = document.getElementById('main');
+  var links = Array.prototype.slice.call(document.querySelectorAll('.roster-row'));
+  var sections = Array.prototype.slice.call(document.querySelectorAll('.hero, .sec'));
+
+  if ('IntersectionObserver' in window) {
+    var observer = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (!entry.isIntersecting) return;
+        links.forEach(function (link) {
+          link.classList.toggle('active', link.dataset.section === entry.target.id);
+        });
+      });
+    }, { root: main, rootMargin: '-6% 0px -76% 0px', threshold: 0 });
+    sections.forEach(function (section) { observer.observe(section); });
+  } else {
+    links.forEach(function (link) {
+      if (link.dataset.section === 'overview') link.classList.add('active');
+    });
+  }
+
+  /* mobile nav */
+  var navToggle = document.getElementById('navToggle');
+  var workspace = document.getElementById('workspace');
+  navToggle.addEventListener('click', function () {
+    var open = workspace.classList.toggle('nav-open');
+    navToggle.setAttribute('aria-expanded', String(open));
+  });
+  links.forEach(function (link) {
+    link.addEventListener('click', function () {
+      if (window.matchMedia('(max-width: 760px)').matches) {
+        workspace.classList.remove('nav-open');
+        navToggle.setAttribute('aria-expanded', 'false');
+      }
+    });
+  });
+
+  /* copy buttons */
+  Array.prototype.slice.call(document.querySelectorAll('.copy')).forEach(function (button) {
+    button.addEventListener('click', function () {
+      var target = document.getElementById(button.dataset.copy);
+      if (!target) return;
+      var text = target.innerText;
+      function done() {
+        var old = button.textContent;
+        button.textContent = '已复制';
+        button.classList.add('ok');
+        window.setTimeout(function () {
+          button.textContent = old;
+          button.classList.remove('ok');
+        }, 1200);
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, function () { fallbackCopy(text, done); });
+      } else {
+        fallbackCopy(text, done);
+      }
+    });
+  });
+
+  function fallbackCopy(text, done) {
+    var area = document.createElement('textarea');
+    area.value = text;
+    area.setAttribute('readonly', '');
+    area.style.position = 'fixed';
+    area.style.opacity = '0';
+    document.body.appendChild(area);
+    area.select();
+    try { document.execCommand('copy'); done(); } catch (e) { /* ignore */ }
+    document.body.removeChild(area);
+  }
+})();
+</script>
+</body>
+</html>
