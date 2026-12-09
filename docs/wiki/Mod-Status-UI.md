@@ -1,0 +1,202 @@
+# Mod status UI (M key) — design
+
+A client-only screen, opened with **M**, that answers "did this mod load, was it translated, what degraded, and whose
+problem is it?" for a hybrid pack (native 1.21.1 mods + translated 1.20.1 mods). Read-only: it never changes the
+layer or a mod, and it contains no per-mod branch — every row comes from a report or an event. Back to [Home](Home.md).
+
+## 1. Goals and non-goals
+
+Goals:
+
+- one screen for translation, mixin, data, asset, registration and JEI health, per mod and globally;
+- the same screen works without legacy mods (native pack: only the basic mod list);
+- key conflicts are detected and explained, never silently resolved;
+- the screen itself is native 1.21.1 code in the runtime; it does not go through the 1.20.1 lane.
+
+Non-goals:
+
+- no auto-fix, no config rewriting, no "patch this mod" button;
+- no per-mod explanations or dedicated categories (the **No special-casing** rule);
+- not a replacement for `logs/latest.log`; it links to and copies from it;
+- no server-side component or packets.
+
+## 2. Entry points and the M key
+
+- `KeyMapping key.legacyconnector.status`, default **M** (`InputConstants.KEY_M`), category
+  `key.categories.legacyconnector`, registered on the mod bus (`RegisterKeyMappingsEvent`). `ClientTickEvent.Post`
+  opens the screen when `consumeClick()`, no other screen is open and no world-load overlay is active.
+- At `FMLLoadCompleteEvent` (client) scan `Minecraft.getInstance().options.keyMappings` for mappings with the same key
+  and a compatible `KeyConflictContext`. On a conflict:
+  - log one warning naming the other mapping;
+  - record a `key_conflict` problem shown as a banner in the screen;
+  - leave every binding untouched. Pressing M may trigger both actions (for example Xaero's minimap also uses M);
+    the banner says so and points at Controls.
+- **Guaranteed entries** that do not depend on M:
+  - a button on the pause screen (`ScreenEvent.Init.Post` when the screen is `PauseScreen`; removed/added with the
+    screen lifecycle), and
+  - the client command `/legacyconnector status [mod]` (`RegisterClientCommandsEvent`).
+- Config keys in `config/legacyconnector.properties`: `ui.statusKey` (default `key.keyboard.m`) and
+  `ui.statusKeyModifier` (`none`/`alt`/`shift`/`ctrl`, default `none`). A banner button "Rebind to Alt+M" changes
+  **only** the layer's mapping (and persists the config) when the user asks; the other mod's binding is never touched.
+
+## 3. Screen
+
+```
++--------------------------------------------------------------------------------------+
+| Modscape status   MC 1.21.1 / NeoForge 21.1.267 / layer 0.5.2   [search…] [Refresh] |
+| [!] M is also bound to Xaero's map — open Controls to change one side                |
++-------------------+------------------------------------------------------------------+
+| All | Problems |  | Overview | Problems | Mixins | Data & assets | Registrations | Raw|
+| Translated        |                                                                  |
+|                   |  Bakeries 1.20.1-1.3.6                        translated  warn   |
+| > bakeries    w   |  -----------------------------------------------------------------|
+|   citadel     w   |  source 1.20.1   classes 384   unresolved 0   soft links 3     |
+|   diegesis    ok  |  mixins: 9 exact, 1 dropped        data: 342 recipes late       |
+|   ...             |  registrations: 28 blocks, 35 items, 0 entities, 1 block entity |
++-------------------+------------------------------------------------------------------+
+| Esc close  F5 refresh  Ctrl+C copy selected  / focus search                          |
++--------------------------------------------------------------------------------------+
+```
+
+- Left: mod list with name, mod id, version, a **native/translated** badge and a severity icon; filter chips
+  (`All`, `Problems`, `Translated`) and a search box (name/id). Selection shows the detail pane.
+- Right tabs:
+  - **Overview**: source version, translated jar/cache path, cache hit/stale, class count, unresolved/soft-link
+    counts, registration counts, JEI recipe count (when in a world), late recipe pack file count, health summary.
+  - **Problems**: per-mod and a global view; grouped by severity; one row per distinct problem with count and first
+    sighting; selectable detail with the exact symbol/target and a copy button.
+  - **Mixins**: classes, selectors (exact/re-signed/remapped/relocated/dropped/unproven), `@At` results, relocated R
+    hooks and their runtime hook type, live "not applied" injections.
+  - **Data & assets**: data/resource conversion counts, late recipe files, lost asset references vs. assets the mod
+    itself lacks, missing textures/models from the model-bake scan, recipe/tag parse errors.
+  - **Registrations**: namespace-scoped lists of blocks/items/entity types/block entity types, copyable ids.
+  - **Raw JSON**: the mod's report section, for pasting into an issue.
+- Footer hints: Esc close, F5 rebuild the snapshot, Ctrl+C copy the selected text, `/` focus the search.
+- Screen pauses single-player (default `isPauseScreen`); multiplayer does not pause. All strings in
+  `assets/legacyconnector/lang/en_us.json` and `zh_cn.json`.
+
+## 4. Static data: the translation report
+
+The loader writes `META-INF/legacyconnector/report.json` into every translated jar (next to
+`mixin-hooks.json`). The runtime reads it from the mod file the loader serves; native mods get only `ModList`
+metadata. Bounded: all counts exact, detail lists truncated (for example the first 50 symbols per kind).
+
+```json
+{
+  "schema": 1,
+  "layerVersion": "0.5.2",
+  "mods": [{
+    "id": "bakeries", "name": "Bakeries", "version": "1.20.1-forge-1.3.6",
+    "sourceVersion": "1.20.1", "fileName": "bakeries-1.20.1-forge-1.3.6.jar",
+    "translatedJar": "run/.legacyconnector/cache/bakeries-….jar",
+    "cacheHit": true,
+    "classes": 384, "unresolved": 0,
+    "softLinks": {"classes": [], "methods": ["…"], "fields": ["…"], "sites": 3},
+    "mixins": {"classes": 9, "exact": 9, "repaired": 0, "remapped": 0, "relocated": 1,
+                "dropped": 1, "unproven": 0, "notes": ["…"], "hooks": ["…"]},
+    "data": {"recipe": 342, "model_loader": 10, "…": 0},
+    "assets": {"lost": 25, "missingInMod": 58},
+    "accessTransformer": 3,
+    "notes": ["…"]
+  }]
+}
+```
+
+- The loader keeps writing `legacyconnector-report.txt` for humans; both come from the same stats objects
+  (`Forge1201Transformer` result notes, `Mixin1201.Stats`, `DataConverter1201.Stats`, `ResourceCheck` counts where
+  available).
+- The runtime treats the JSON as untrusted input: unknown fields ignored, strings length-capped, lists truncated,
+  parse failure becomes one `report_unreadable` problem, never a crash.
+
+## 5. Runtime events
+
+`StatusEvents` is a bounded, thread-safe ring buffer of immutable events:
+
+```text
+{severity, category, mod, code, summary, detail, symbol, count, firstSeen}
+```
+
+Deduplicated by `mod + code + symbol`, incrementing `count`. Producers (each already has a log point; the event is
+added next to it and does not change behaviour):
+
+- `SoftLink1201Runtime.unresolved` — first execution of a missing symbol (`layer-runtime`, error);
+- the degraded report (mixin not applied, feature dropped) — `layer-runtime`, warn/error;
+- the layer's own mixin audit (applied/not applied/not checked) at title screen and server start;
+- the model-bake `Problems` scan (missing texture/model);
+- the registration probe (once, off-thread);
+- the JEI bridge/plugin report when JEI is present;
+- the key-conflict detector.
+
+Severity: `fatal` (mod or feature could not load), `error` (a call throws when used), `warn` (degraded but safe),
+`info` (counts, relocations, cache hits). Categories: `layer-translation`, `layer-runtime`, `mod-resources`,
+`downstream-api`, `environment`, `unknown`. The UI never guesses "fix this mod"; it states the fact and the category,
+for example "soft-linked symbol executed: this feature fails" or "the mod's own jar lacks the model".
+
+## 6. Registries, JEI, cache
+
+- **Registrations**: on first open, a worker counts `BuiltInRegistries` block/item/entity type/block entity type
+  entries by namespace; the screen shows a loading row and swaps in the snapshot on the client thread. No per-frame
+  iteration.
+- **JEI**: only if JEI is loaded (soft check by mod id and a guarded class load): show the layer's JEI bridge/plugin
+  status and recipe counts per namespace once a world is open; otherwise "enter a world to count recipes".
+- **Cache**: translated jar path, digest, cache hit, and a stale warning when the served file's digest does not match
+  the cache entry (the known "old translation survived a cache delete" trap).
+
+## 7. Failure classification
+
+Every problem carries a category and a one-line "what it means":
+
+| category | example | wording |
+|---|---|---|
+| `layer-translation` | selector dropped, `M` row not provable | "the injection was not translated; that part of the mod does nothing" |
+| `layer-runtime` | soft-linked symbol executed, mixin not applied | "the call throws when this feature runs" |
+| `mod-resources` | missing texture/model in the mod's own jar | "the mod jar does not contain this asset" |
+| `downstream-api` | addon calls an old API of a target mod that changed | "the addon targets an older version of the target mod; porting it is the addon's job" |
+| `environment` | key conflict, missing dependency, stale cache | "configuration/environment issue" |
+| `unknown` | unclassified failure | "see the log" |
+
+No problem text may contain a mod-specific workaround.
+
+## 8. Architecture
+
+- Runtime (all client-only, native 1.21.1):
+  - `ui/LegacyStatusScreen` — screen shell, tabs, list, search, key handling.
+  - `ui/StatusReport` / `ui/StatusReportIndex` — immutable model; loads each legacy jar's report on a worker.
+  - `ui/StatusEvents` — ring buffer and producers.
+  - `ui/RegistryProbe` — namespace counts, cached once.
+  - `ui/KeyConflicts` — startup scan and banner text.
+  - `ui/ClientUi1201` — registers the key mapping, pause button, client command and config (or extend
+    `Forge1201Client`; UI classes must never load on a dedicated server).
+- Loader: `transform/ReportJson1201` (serializes the stats already collected in `Forge1201Transformer`) writing
+  `META-INF/legacyconnector/report.json`.
+- No new mixins: pause-screen button via `ScreenEvent.Init.Post`, key via `RegisterKeyMappingsEvent`, command via
+  `RegisterClientCommandsEvent`.
+- Threading: report parsing and registry counting off the render thread; the screen renders immutable snapshots and
+  is refreshed with `Minecraft.execute`.
+- Localization: `assets/legacyconnector/lang/en_us.json`, `zh_cn.json`; no hardcoded visible strings.
+
+## 9. Phases and acceptance
+
+- **M1 — foundation.** Key mapping + `LegacyStatusScreen` skeleton + `report.json` emission/read + Overview, Problems
+  (static) and Raw tabs; mod list and search; pause-menu entry.
+  *Acceptance:* with the current hybrid pack, M opens the screen; native and translated mods are listed; translated
+  mods show class/unresolved/soft-link/mixin/data counts; no crash when no legacy mod is installed; opening is
+  instantaneous (no frame-time spike).
+- **M2 — live health.** `StatusEvents` and producers; Mixins tab; key-conflict banner and "Rebind to Alt+M";
+  `/legacyconnector status`; client command.
+- **M3 — content health.** Registrations, JEI, assets, cache/stale tabs; filters; copy/export; search improvements.
+- **M4 — polish.** Bilingual strings, layout/scale review, screenshots, wiki/tests; a `runClient` scenario that
+  opens the screen and asserts the problem counts for the acceptance pack.
+
+Every phase: `compileJava`, `runClient` smoke, `check_mod_specific.py`, docs update.
+
+## 10. Risks and rules
+
+- **Key conflicts** are common (M is used by Xaero's minimap in the acceptance pack). Always surface, never steal;
+  the pause-menu and command entries keep the feature reachable.
+- **Scope**: the UI is client-only; server startup must not touch a UI class. JEI must be a soft dependency.
+- **No special-casing**: rows are data; no `if (modId.equals(...))` anywhere in the UI or loader report.
+- **Report size and safety**: counts exact, details truncated, parse failures contained.
+- **Cache**: report schema changes require a loader cache invalidation (the existing cache key already includes the
+  loader build; keep it that way).
+- **Threading**: no registry iteration, JSON parsing or file I/O on the render thread after the screen opens.
