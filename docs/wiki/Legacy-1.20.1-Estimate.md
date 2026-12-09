@@ -824,3 +824,5 @@ Three generic translation gaps surfaced with Kaleidoscope Sauce 0.2.1 (1.20.1) o
 - **`T` rows (changed type).** Row `T oldType newType helper` names an old type whose 1.21.1 shape changed and the migrate-package adapter that answers the old view. `Mrl1201` applies `ModelResourceLocation → ResourceLocation` to classes mixing into `ModelBakery`: `checkcast ResourceLocation` on a map key becomes a cast to the record, and instance calls on the new type get `ModelLocationCompat.id` inserted; same-class helpers written for the old key type accept `Object`.
 
 Test: `runClient` with `run/mods/{chinesefood,cookery}-1.21.1.jar`, JEI, and `run/mods/1.20.1/kaleidoscope_sauce-0.2.1.jar`. The sprite hook log reports the relocated handler filling 720 `_sauce_overlay`/`_sauce_full_overlay` sprites, and `SpriteLoader.stitch` for `minecraft:textures/atlas/blocks.png` receives 2392 + 720 supplied sprites. Verified at the title screen (atlas); the visual overlay was not checked in a world in this run.
+
+Details of the tables and the mechanism, and what it can and cannot repair: [Mixin translation (1.20.1)](Mixin-Translation-1.20.1.md).

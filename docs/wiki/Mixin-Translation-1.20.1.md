@@ -118,8 +118,9 @@ translation as descriptor hints (`Refmaps`), only the output copy is dropped.
 - Re-sign a handler for parameters added to a target (`M`), including converting a `CallbackInfoReturnable` for a target
   that became `void`, and rebuild old functional types (`bakeModels(BiFunction)` from `TextureGetter`).
 - Rewrite `@At` call targets (`A`), and rewrite model-map keys/casts for `ModelResourceLocation` (`T` + `Mrl1201`).
-- Report every drop: the degraded report (`logs/legacyconnector-degraded.txt`) names the mod, the count and the target;
-  the layer's mixin audit counts applied/not-applied injectors of the layer itself.
+- Report every drop: the degraded report (`logs/legacyconnector-degraded.txt`) names the mod and the count
+  (the per-injection target detail and the solver's notes are in the run log); the layer's mixin audit counts
+  applied/not-applied injectors of the layer itself.
 - Be extended without touching a mod: add a row, a generic adapter, and — for a new hook type — a runtime caller.
 
 ## What this cannot do
