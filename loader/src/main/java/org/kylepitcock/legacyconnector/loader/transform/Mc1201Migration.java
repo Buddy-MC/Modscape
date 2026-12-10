@@ -960,6 +960,20 @@ public final class Mc1201Migration {
         return new org.objectweb.asm.Handle(Opcodes.H_INVOKESTATIC, node.name, name, desc.toString(), (node.access & Opcodes.ACC_INTERFACE) != 0);
     }
 
+
+    /** The nearest superclass of {@code caller} whose 1.21.1 class declares {@code name+desc}, or null. */
+    private static String declaringSuper(ClassNode caller, String name, String desc, Mc1201Hierarchy h) {
+        String cur = caller.superName;
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        while (cur != null && seen.add(cur)) {
+            McMembers1201.Members members = McMembers1201.get(cur);
+            if (members != null && members.methods().contains(name + desc)) return cur;
+            java.util.List<String> sup = h.supers(cur);
+            cur = sup.isEmpty() ? null : sup.get(0);
+        }
+        return null;
+    }
+
     private static final String SUPER_CALLS = Mc1201Tables.HELPER_PACKAGE + "SuperCalls";
 
     /** {@link #redirect}, with a super call of a bridged method marked around the helper call (see {@code SuperCalls}). */
@@ -968,7 +982,7 @@ public final class Mc1201Migration {
                 && t.superCallNeedsMark(call.name, call.desc) && h.declaredIn(call.owner, call.name, call.desc) != Origin.MOD;
         String key = call.name + call.desc;
         AbstractInsnNode before = call.getPrevious();
-        if (!redirect(m, call, h, t)) return false;
+        if (!redirect(m, call, h, t, caller)) return false;
         if (!mark) return true;
         AbstractInsnNode now = before == null ? m.instructions.getFirst() : before.getNext();
         if (!(now instanceof MethodInsnNode helper) || helper.getOpcode() != Opcodes.INVOKESTATIC) return true;
@@ -984,7 +998,7 @@ public final class Mc1201Migration {
     }
 
     /** The first rule found at the receiver type or one of its Minecraft ancestors, if no mod class declares the method. */
-    private static boolean redirect(MethodNode m, MethodInsnNode call, Mc1201Hierarchy h, Mc1201Tables t) {
+    private static boolean redirect(MethodNode m, MethodInsnNode call, Mc1201Hierarchy h, Mc1201Tables t, ClassNode caller) {
         Call rule = null;
         boolean special = call.getOpcode() == Opcodes.INVOKESPECIAL;
         for (String owner : h.minecraftAncestors(call.owner)) {
@@ -1001,6 +1015,17 @@ public final class Mc1201Migration {
         if (rule == null) return false;
         if (call.getOpcode() != Opcodes.INVOKESTATIC && !special && h.declaredIn(call.owner, call.name, call.desc) == Origin.MOD) return false;
         if (special && h.declaredIn(call.owner, call.name, call.desc) == Origin.MOD) return false;
+        if (special && caller != null && !rule.helper().startsWith("=")) {
+            // A super call to a 1.20.1 method whose implementation moved to a superclass in 1.21.1 (Entity.setItemSlot -> Mob/LivingEntity):
+            // invoking the helper would dispatch virtually back into the override that made the super call. Invoke the nearest declaring
+            // superclass directly (invokespecial is non-virtual, so the override is bypassed).
+            String target = declaringSuper(caller, call.name, call.desc, h);
+            if (target != null) {
+                call.owner = target;
+                call.itf = false;
+                return true;
+            }
+        }
         String hd = rule.helperDesc();
         if (rule.helper().startsWith("=")) {
             inPlace(m, call, rule);
