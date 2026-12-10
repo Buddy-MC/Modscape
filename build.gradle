@@ -724,8 +724,8 @@ tasks.named('jar') { archiveClassifier = 'runtime-only' }
 tasks.register('bundleJar', Jar) {
     group = 'build'
     description = 'Builds the single distributable jar (loader service + embedded runtime mod).'
-    // Release naming: mod, mod version, platform and the exact NeoForge build it was compiled against.
-    archiveFileName = "modscape-${project.version}-neoforge-${neo_version}.jar"
+    // Release naming: mod, mod version, platform and the Minecraft version that platform hosts.
+    archiveFileName = "modscape-${project.version}-neoforge-${minecraft_version}.jar"
     archiveClassifier = ''
     destinationDirectory = layout.buildDirectory.dir('dist')
     def loaderJar = project(':loader').tasks.named('jar')
