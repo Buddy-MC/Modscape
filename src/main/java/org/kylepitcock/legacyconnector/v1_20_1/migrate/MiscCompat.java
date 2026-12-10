@@ -718,7 +718,12 @@ public final class MiscCompat {
             }
         }
         net.minecraft.core.Registry registry = BuiltInRegistries.TRIGGER_TYPES;
-        return (net.minecraft.advancements.CriterionTrigger) registerLate(registry, ResourceLocation.parse(name), trigger);
+        net.minecraft.resources.ResourceLocation id = ResourceLocation.parse(name);
+        // 1.20.1 registries accepted a trigger that was already there (the same setup can run twice under the layer's facades);
+        // 1.21.1's registry throws. Keep the first trigger, as the mod's static fields already point at it.
+        Object existing = registry.get(id);
+        if (existing instanceof net.minecraft.advancements.CriterionTrigger<?> found) return found;
+        return (net.minecraft.advancements.CriterionTrigger) registerLate(registry, id, trigger);
     }
 
     /**
