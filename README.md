@@ -84,7 +84,7 @@ JEI 也是同一套思路：1.20.1 mod 自带的 **JEI 15 插件**被保留，�
 ### 玩家
 
 1. 安装 **NeoForge 21.1.x**（Minecraft 1.21.1，Java 21）。
-2. 把 `legacyconnector-<version>.jar` 放进 `mods/`。
+2. 把 `modscape-<version>.jar` 放进 `mods/`。
 3. 把 1.20.1 的 Forge mod 及它依赖的库放进 `mods/1.20.1/`。1.7.10 / 1.12.2 的旧 mod 分别放 `mods/1.7.10/`、`mods/1.12.2/`。
 4. 把 **1.21.1 的 JEI** 放进 `mods/`（不要放 1.20.1 的 JEI）。
 5. 启动。首次启动会翻译每个旧 jar，之后走缓存。
@@ -98,7 +98,7 @@ JEI 也是同一套思路：1.20.1 mod 自带的 **JEI 15 插件**被保留，�
 # 需要 JDK 21 + Gradle 8.8
 ./gradlew build
 ./gradlew runClient      # 测试 mod 放 run/mods；1.20.1 的放 run/mods/1.20.1/
-./gradlew bundleJar      # 产物：build/dist/legacyconnector-<version>.jar
+./gradlew bundleJar      # 产物：build/dist/modscape-<version>.jar
 ```
 
 国内网络如果卡在 Gradle 发行包，可先下载 Gradle 8.8 到本地，或把 `gradle/wrapper/gradle-wrapper.properties` 的 `distributionUrl` 换成本地镜像。
@@ -160,7 +160,7 @@ mod 自带的 JEI 15 插件被保留，通用适配层把 JEI 15 的调用翻译
 不能。1.20.1 管线目前是 Alpha；深度 mixin 到 vanilla 内部、依赖旧渲染管线的 mod 可能“能加载但行为不对”。先备份世界。
 
 **显示名和内部 ID 为什么不一样？**
-显示名是 **模组盛景 / Modscape**；内部 `mod_id` 仍是 `legacyconnector`，配置在 `config/legacyconnector.properties`，缓存目录是 `run-*/.legacyconnector/cache`。改内部 ID 会破坏既有配置与缓存。
+显示名是 **模组盛景 / Modscape**；FML `mod_id` 是 `modscape`（mod 列表、依赖、产物文件名都用它），配置在 `config/modscape.properties`（旧的 `config/legacyconnector.properties` 仍会读取并迁移）。层内部的数据/注册表命名空间保持 `legacyconnector`，缓存目录仍是 `run-*/.legacyconnector/cache`，这样旧世界、数据包与 addon 不受影响。
 
 ---
 

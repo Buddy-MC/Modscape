@@ -13,13 +13,23 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * User settings, read from {@code config/legacyconnector.properties}. The file is written with its defaults and comments on
+ * User settings, read from {@code config/modscape.properties} (or the pre-rename {@code legacyconnector.properties} until the new one exists). The file is written with its defaults and comments on
  * first start; missing or malformed keys fall back to the defaults. It is a plain properties file (not a NeoForge config)
  * because the resource pack is generated before NeoForge configs are loaded.
  */
 public final class LegacyConfig {
     private static final Logger LOG = LoggerFactory.getLogger("LegacyConnector/Config");
-    private static final String FILE = "legacyconnector.properties";
+    private static final String FILE = "modscape.properties";
+    /** The file the layer wrote before the Modscape rename: still read when the new one does not exist yet. */
+    private static final String LEGACY_FILE = "legacyconnector.properties";
+    /** The settings file: the current name, or the pre-rename one while only that exists. */
+    public static Path configFile() {
+        Path current = FMLPaths.CONFIGDIR.get().resolve(FILE);
+        if (Files.exists(current)) return current;
+        Path legacy = FMLPaths.CONFIGDIR.get().resolve(LEGACY_FILE);
+        return Files.exists(legacy) ? legacy : current;
+    }
+
     private static final String DEFAULTS = """
             # Legacy Connector settings. Delete a line to restore its default.
 
@@ -237,7 +247,8 @@ public final class LegacyConfig {
      */
     public static synchronized void save(java.util.Map<String, String> changes) throws IOException {
         Path file = FMLPaths.CONFIGDIR.get().resolve(FILE);
-        List<String> lines = Files.exists(file) ? new ArrayList<>(Files.readAllLines(file)) : new ArrayList<>(List.of(DEFAULTS.split("\n")));
+        Path source = Files.exists(file) ? file : FMLPaths.CONFIGDIR.get().resolve(LEGACY_FILE);
+        List<String> lines = Files.exists(source) ? new ArrayList<>(Files.readAllLines(source)) : new ArrayList<>(List.of(DEFAULTS.split("\n")));
         for (var change : changes.entrySet()) {
             String key = change.getKey();
             boolean done = false;
@@ -261,10 +272,12 @@ public final class LegacyConfig {
         Properties p = new Properties();
         try {
             Path file = FMLPaths.CONFIGDIR.get().resolve(FILE);
-            if (Files.exists(file)) {
-                try (Reader r = Files.newBufferedReader(file)) {
+            Path source = Files.exists(file) ? file : FMLPaths.CONFIGDIR.get().resolve(LEGACY_FILE);
+            if (Files.exists(source)) {
+                try (Reader r = Files.newBufferedReader(source)) {
                     p.load(r);
                 }
+                if (!source.equals(file)) Files.writeString(file, DEFAULTS);
             } else {
                 Files.writeString(file, DEFAULTS);
             }

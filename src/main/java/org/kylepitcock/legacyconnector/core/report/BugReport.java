@@ -107,8 +107,8 @@ public final class BugReport {
     private static String summary(Path game) {
         StringBuilder b = new StringBuilder();
         String nl = System.lineSeparator();
-        b.append("Legacy Connector bug report bundle").append(nl);
-        b.append("Legacy Connector: ").append(version("legacyconnector")).append(nl);
+        b.append("Modscape bug report bundle").append(nl);
+        b.append("Modscape: ").append(version(org.kylepitcock.legacyconnector.LegacyConnector.MOD_ID)).append(nl);
         b.append("Minecraft: ").append(SharedConstants.getCurrentVersion().getName()).append(nl);
         b.append("NeoForge: ").append(version("neoforge")).append(nl);
         b.append("Java: ").append(System.getProperty("java.version")).append(" (").append(System.getProperty("java.vendor")).append(')').append(nl);
@@ -118,9 +118,9 @@ public final class BugReport {
         b.append("Memory: max ").append(rt.maxMemory() >> 20).append(" MB, committed ").append(rt.totalMemory() >> 20)
                 .append(" MB, free in committed ").append(rt.freeMemory() >> 20).append(" MB").append(nl);
         b.append("JVM arguments: ").append(String.join(" ", ManagementFactory.getRuntimeMXBean().getInputArguments())).append(nl);
-        b.append(nl).append("Settings (config/legacyconnector.properties: versions.*, experimental.*, legacy.*, mods.*)").append(nl);
+        b.append(nl).append("Settings (config/modscape.properties: versions.*, experimental.*, legacy.*, mods.*)").append(nl);
         TreeMap<String, String> toggles = new TreeMap<>();
-        Path cfg = FMLPaths.CONFIGDIR.get().resolve("legacyconnector.properties");
+        Path cfg = org.kylepitcock.legacyconnector.core.LegacyConfig.configFile();
         if (Files.isRegularFile(cfg)) {
             Properties p = new Properties();
             try (InputStream in = Files.newInputStream(cfg)) {

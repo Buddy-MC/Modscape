@@ -988,7 +988,7 @@ public final class LegacyModLocator implements IModFileCandidateLocator {
             if (!Files.isDirectory(dir)) continue;
             try (Stream<Path> files = Files.list(dir)) {
                 for (Path p : files.filter(f -> f.getFileName().toString().toLowerCase().endsWith(".jar")).toList()) {
-                    if (p.getFileName().toString().toLowerCase().startsWith("legacyconnector") || legacyPaths.contains(p.toAbsolutePath().normalize())) continue;
+                    if ((p.getFileName().toString().toLowerCase().startsWith("legacyconnector") || p.getFileName().toString().toLowerCase().startsWith("modscape")) || legacyPaths.contains(p.toAbsolutePath().normalize())) continue;
                     try (java.util.zip.ZipFile zip = new java.util.zip.ZipFile(p.toFile())) {
                         var e = zip.getEntry("META-INF/neoforge.mods.toml");
                         if (e == null) continue;
@@ -1042,7 +1042,7 @@ public final class LegacyModLocator implements IModFileCandidateLocator {
             if (!Files.isDirectory(dir)) continue;
             try (Stream<Path> files = Files.list(dir)) {
                 for (Path p : files.filter(f -> f.getFileName().toString().toLowerCase().endsWith(".jar")).sorted().toList()) {
-                    if (p.getFileName().toString().toLowerCase().startsWith("legacyconnector") || legacyPaths.contains(p.toAbsolutePath().normalize())) continue;
+                    if ((p.getFileName().toString().toLowerCase().startsWith("legacyconnector") || p.getFileName().toString().toLowerCase().startsWith("modscape")) || legacyPaths.contains(p.toAbsolutePath().normalize())) continue;
                     try (java.util.zip.ZipFile zip = new java.util.zip.ZipFile(p.toFile())) {
                         var e = zip.getEntry("META-INF/neoforge.mods.toml");
                         if (e == null) continue;

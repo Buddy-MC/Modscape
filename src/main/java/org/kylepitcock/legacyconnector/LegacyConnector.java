@@ -34,10 +34,12 @@ import org.kylepitcock.legacyconnector.v1_7_10.bridge.FuelBridge;
 @Mod(LegacyConnector.MOD_ID)
 public final class LegacyConnector {
     private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger("LegacyConnector/Test");
-    public static final String MOD_ID = "legacyconnector";
+    public static final String MOD_ID = "modscape";
+    /** The registry/data namespace of the layer's own entries: kept at the upstream name so existing worlds, data packs and addons keep resolving. */
+    public static final String NAMESPACE = "legacyconnector";
 
-    private static final DeferredRegister<Feature<?>> FEATURES = DeferredRegister.create(Registries.FEATURE, MOD_ID);
-    private static final DeferredRegister<net.minecraft.world.entity.EntityType<?>> BETA_ENTITIES = DeferredRegister.create(Registries.ENTITY_TYPE, MOD_ID);
+    private static final DeferredRegister<Feature<?>> FEATURES = DeferredRegister.create(Registries.FEATURE, NAMESPACE);
+    private static final DeferredRegister<net.minecraft.world.entity.EntityType<?>> BETA_ENTITIES = DeferredRegister.create(Registries.ENTITY_TYPE, NAMESPACE);
     public static final DeferredHolder<net.minecraft.world.entity.EntityType<?>, net.minecraft.world.entity.EntityType<org.kylepitcock.legacyconnector.vb1_7_3.LegacyB173VanillaArrow>> BETA_VANILLA_ARROW =
             BETA_ENTITIES.register("vanilla_arrow_b1_7_3", () -> net.minecraft.world.entity.EntityType.Builder
                     .<org.kylepitcock.legacyconnector.vb1_7_3.LegacyB173VanillaArrow>of(org.kylepitcock.legacyconnector.vb1_7_3.LegacyB173VanillaArrow::new, net.minecraft.world.entity.MobCategory.MISC)
@@ -74,9 +76,9 @@ public final class LegacyConnector {
     }
 
     private static final DeferredRegister<com.mojang.serialization.MapCodec<? extends net.minecraft.world.level.chunk.ChunkGenerator>> CHUNK_GENERATORS =
-            DeferredRegister.create(Registries.CHUNK_GENERATOR, MOD_ID);
+            DeferredRegister.create(Registries.CHUNK_GENERATOR, NAMESPACE);
     private static final DeferredRegister<com.mojang.serialization.MapCodec<? extends net.minecraft.world.level.biome.BiomeSource>> BIOME_SOURCES =
-            DeferredRegister.create(Registries.BIOME_SOURCE, MOD_ID);
+            DeferredRegister.create(Registries.BIOME_SOURCE, NAMESPACE);
 
     static {
         // Mod dimensions (see org.kylepitcock.legacyconnector.v1_7_10.dimension): ids "legacyconnector:legacy".
@@ -94,9 +96,9 @@ public final class LegacyConnector {
     }
 
     private static final DeferredRegister<net.minecraft.world.level.levelgen.structure.StructureType<?>> STRUCTURE_TYPES =
-            DeferredRegister.create(Registries.STRUCTURE_TYPE, MOD_ID);
+            DeferredRegister.create(Registries.STRUCTURE_TYPE, NAMESPACE);
     private static final DeferredRegister<net.minecraft.world.level.levelgen.structure.pieces.StructurePieceType> STRUCTURE_PIECES =
-            DeferredRegister.create(Registries.STRUCTURE_PIECE, MOD_ID);
+            DeferredRegister.create(Registries.STRUCTURE_PIECE, NAMESPACE);
 
     static {
         // What legacy world generators build in place, recorded as locatable structures (core.worldgen.LegacyGeneratorStructures).
@@ -115,14 +117,14 @@ public final class LegacyConnector {
         });
     }
 
-    private static final DeferredRegister<net.minecraft.advancements.CriterionTrigger<?>> TRIGGERS = DeferredRegister.create(Registries.TRIGGER_TYPE, MOD_ID);
+    private static final DeferredRegister<net.minecraft.advancements.CriterionTrigger<?>> TRIGGERS = DeferredRegister.create(Registries.TRIGGER_TYPE, NAMESPACE);
 
     static {
         // The criteria of 1.12.2 advancements that use a trigger a mod registered itself (v1_12_2.advancement.LegacyTrigger1122).
         TRIGGERS.register("legacy", () -> org.kylepitcock.legacyconnector.v1_12_2.advancement.LegacyTrigger1122.INSTANCE);
     }
 
-    private static final DeferredRegister<net.minecraft.world.inventory.MenuType<?>> MENUS = DeferredRegister.create(Registries.MENU, MOD_ID);
+    private static final DeferredRegister<net.minecraft.world.inventory.MenuType<?>> MENUS = DeferredRegister.create(Registries.MENU, NAMESPACE);
     public static final DeferredHolder<net.minecraft.world.inventory.MenuType<?>, net.minecraft.world.inventory.MenuType<org.kylepitcock.legacyconnector.v1_7_10.gui.LegacyMenu>> LEGACY_MENU_1_7_10 =
             MENUS.register("legacy_1_7_10", () -> net.neoforged.neoforge.common.extensions.IMenuTypeExtension.create(
                     org.kylepitcock.legacyconnector.v1_7_10.bridge.GuiBridge::clientMenu));

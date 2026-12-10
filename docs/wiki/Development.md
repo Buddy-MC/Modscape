@@ -8,7 +8,7 @@ Requires JDK 21.
 ./gradlew build                 # runtime mod + loader (also builds the distributable jar)
 ./gradlew test                  # self-contained unit tests; no local mod corpus is required
 ./gradlew actualModTest         # opt-in JUnit checks against locally supplied original jars
-./gradlew bundleJar             # single distributable jar: build/dist/legacyconnector-<ver>.jar, the ONLY jar for a mods folder
+./gradlew bundleJar             # single distributable jar: build/dist/modscape-<ver>.jar, the ONLY jar for a mods folder
                                 # (build/libs/*-runtime-only.jar has no loader: every legacy mod is then rejected as built for an old Minecraft)
 ./gradlew runClient             # dev client, mods from run/mods
 ./gradlew runServerTest         # headless smoke test with run-servertest/mods; the fixture mod self-tests and stops
@@ -35,7 +35,7 @@ tools/dev/survey.sh <namespace> <name>         # places every block of a mod on 
 ```
 
 Local builds use `<base>-snapshot.<UTC timestamp>` for the distributable JAR and the NeoForge mod version, for example
-`legacyconnector-0.5.2-snapshot.20261126T061500Z.jar`. Pass `-Pmod_version=0.5.2` to `bundleJar` to use that exact version.
+`modscape-0.5.2-snapshot.20261126T061500Z.jar`. Pass `-Pmod_version=0.5.2` to `bundleJar` to use that exact version.
 
 Normal `test`, `check` and `build` exclude JUnit tests tagged `actual-mod`. These checks run only through
 `actualModTest`; unavailable local fixtures are reported as skipped. This task deliberately does not cache results because

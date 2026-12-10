@@ -28,7 +28,7 @@ import org.slf4j.LoggerFactory;
 
 /**
  * Entry points of the status screen: the M key, a button on the pause screen and {@code /legacyconnector status [mod]}. The key and its
- * modifier come from {@code config/legacyconnector.properties} ({@code ui.statusKey}, {@code ui.statusKeyModifier}). Key conflicts are
+ * modifier come from {@code config/modscape.properties} ({@code ui.statusKey}, {@code ui.statusKeyModifier}). Key conflicts are
  * reported, never resolved silently: the other mod's binding is left untouched and the screen offers to move only our own binding to
  * Alt+&lt;key&gt;. Every conflict is also a live event of the screen.
  */

@@ -3,7 +3,7 @@ package org.kylepitcock.legacyconnector.core.perf;
 import org.kylepitcock.legacyconnector.core.LegacyConfig;
 
 /**
- * The {@code perf.*} switches of {@code config/legacyconnector.properties}, read once: they are checked on paths that run for every
+ * The {@code perf.*} switches of {@code config/modscape.properties}, read once: they are checked on paths that run for every
  * block, entity or tile entity every tick, where {@link LegacyConfig}'s synchronized property lookup would cost more than it saves.
  * A change needs a restart. Each switch guards one optimization of the legacy layer; see the Performance wiki page for what each
  * does and why it keeps legacy behaviour. Lives outside the mixin package (Mixin refuses to load other classes from it).

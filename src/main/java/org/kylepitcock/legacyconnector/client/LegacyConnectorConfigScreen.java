@@ -21,7 +21,7 @@ import org.kylepitcock.legacyconnector.core.LegacyConfig;
 import org.slf4j.LoggerFactory;
 
 /**
- * Editor for {@code config/legacyconnector.properties}: one row per setting (a toggle for true/false, a text box otherwise) with the
+ * Editor for {@code config/modscape.properties}: one row per setting (a toggle for true/false, a text box otherwise) with the
  * file's comment as the tooltip. Opened from the mod list (Legacy Connector, Config) and from a button on the Options screen.
  */
 public final class LegacyConnectorConfigScreen extends Screen {
@@ -63,7 +63,7 @@ public final class LegacyConnectorConfigScreen extends Screen {
             try {
                 LegacyConfig.save(changed);
             } catch (IOException e) {
-                LoggerFactory.getLogger("LegacyConnector/Config").warn("Could not save legacyconnector.properties: {}", e.toString());
+                LoggerFactory.getLogger("LegacyConnector/Config").warn("Could not save modscape.properties: {}", e.toString());
             }
         }
         minecraft.setScreen(parent);

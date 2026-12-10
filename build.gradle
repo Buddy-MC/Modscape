@@ -299,7 +299,7 @@ tasks.register('apiJar', Jar) {
     group = 'build'
     description = 'Builds the jar addons compile against (only org.kylepitcock.legacyconnector.api, without api.internal).'
     dependsOn tasks.named('classes')
-    archiveBaseName = 'legacyconnector-api'
+    archiveBaseName = 'modscape-api'
     archiveVersion = mod_version
     destinationDirectory = layout.buildDirectory.dir('dist')
     from(sourceSets.main.output.classesDirs) {
@@ -724,7 +724,7 @@ tasks.named('jar') { archiveClassifier = 'runtime-only' }
 tasks.register('bundleJar', Jar) {
     group = 'build'
     description = 'Builds the single distributable jar (loader service + embedded runtime mod).'
-    archiveBaseName = 'legacyconnector'
+    archiveBaseName = 'modscape'
     archiveVersion = project.version
     archiveClassifier = ''
     destinationDirectory = layout.buildDirectory.dir('dist')
@@ -743,7 +743,7 @@ tasks.register('bundleJar', Jar) {
     }
     manifest {
         attributes(
-                'Automatic-Module-Name': 'legacyconnector.loader',
+                'Automatic-Module-Name': 'modscape.loader',
                 'Implementation-Title': 'MC Compatibility',
                 'Implementation-Version': project.version
         )

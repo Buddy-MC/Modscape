@@ -322,7 +322,7 @@ final class BundledLibraries {
             try (var files = Files.list(dir)) {
                 for (Path p : files.filter(f -> f.getFileName().toString().toLowerCase().endsWith(".jar")).sorted().toList()) {
                     String name = p.getFileName().toString();
-                    if (name.toLowerCase().startsWith("legacyconnector") || excluded.contains(p.toAbsolutePath().normalize())) continue;
+                    if (name.toLowerCase().startsWith("legacyconnector") || name.toLowerCase().startsWith("modscape") || excluded.contains(p.toAbsolutePath().normalize())) continue;
                     try (ZipFile zip = new ZipFile(p.toFile())) {
                         Set<String> pk = new HashSet<>();
                         Enumeration<? extends ZipEntry> en = zip.entries();

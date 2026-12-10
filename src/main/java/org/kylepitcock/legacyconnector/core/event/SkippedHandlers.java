@@ -15,7 +15,7 @@ final class SkippedHandlers {
 
     private SkippedHandlers() {}
 
-    /** Handlers the user switched off ({@code events.skip} in config/legacyconnector.properties). */
+    /** Handlers the user switched off ({@code events.skip} in config/modscape.properties). */
     private static volatile Set<String> configured;
 
     static boolean skip(String owner, String method) {
