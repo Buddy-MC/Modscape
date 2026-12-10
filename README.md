@@ -214,6 +214,6 @@ mod 自带的 JEI 15 插件被保留，通用适配层把 JEI 15 的调用翻译
 
 ## 许可与致谢
 
-MIT。基于 [Legacy Connector](https://github.com/kylepitcock/Legacy-Connector)（作者 kylepitcock）与上游致谢列表；详见 `LICENSE` 与 `THIRD_PARTY_NOTICES.md`。
+MIT，保留上游版权与许可声明。基于 [Legacy Connector](https://github.com/kylepitcock/Legacy-Connector)（作者 kylepitcock，上游 commit `2367f12`）与上游致谢列表；本仓库的 1.20.1 管线、`modscape` mod id、文档改动属于 Modscape 贡献者。详见 `LICENSE` 与 `THIRD_PARTY_NOTICES.md`。
 
-Modscape 是社区分支，不是 Legacy Connector 的官方发行版。
+**特别感谢 kylepitcock 与所有上游贡献者。** Modscape 是社区分支，不是 Legacy Connector 的官方发行版。

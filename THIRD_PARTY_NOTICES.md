@@ -3,6 +3,17 @@
 Legacy Connector is released under the MIT License (`LICENSE`). Some data tables are taken from other MIT-licensed projects. Mod jars and
 Minecraft assets are never included.
 
+## Legacy Connector (upstream)
+
+[Legacy Connector](https://github.com/kylepitcock/Legacy-Connector), MIT License, Copyright (c) 2026 Kyle Pitcock.
+Upstream commit: `2367f122c377ad075f66b4ac63616bed184f27d0`.
+
+Modscape is a slim fork of that project. The 1.7.10 and 1.12.2 layers, the loader foundation and the translation data tables were
+imported from that commit; the 1.20.1 lane, the `modscape` mod id, the slimmer documentation and the fixes added in this repository
+are modifications by the Modscape contributors. The upstream copyright and permission notice are retained in `LICENSE`.
+
+Thank you to kylepitcock and every upstream contributor for the original work.
+
 ## Retromod
 
 [Retromod](https://github.com/Bownlux/Retromod), MIT License, Copyright (c) 2026 Bownlux.
