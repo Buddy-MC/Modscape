@@ -95,6 +95,51 @@ class LegacyJarInspectorForge1201Test {
     }
 
     @Test
+    void unresolvedMinecraftRangePlaceholderFallsBackToLoaderVersionAndManifestVersion(@TempDir Path tempDir) throws Exception {
+        Path jarPath = tempDir.resolve("placeholder-mod.jar");
+        String modsToml = """
+                modLoader="javafml"
+                loaderVersion="[47,)"
+                license="MIT"
+
+                [[mods]]
+                modId="examplemod"
+                version="${file.jarVersion}"
+                displayName="Example"
+
+                [[dependencies.examplemod]]
+                modId="forge"
+                mandatory=true
+                versionRange="${forge_version_range}"
+                side="BOTH"
+
+                [[dependencies.examplemod]]
+                modId="minecraft"
+                mandatory=true
+                versionRange="${minecraft_version_range}"
+                side="BOTH"
+                """;
+
+        try (ZipOutputStream output = new ZipOutputStream(Files.newOutputStream(jarPath))) {
+            output.putNextEntry(new ZipEntry("META-INF/MANIFEST.MF"));
+            output.write(("Manifest-Version: 1.0\r\nImplementation-Version: 1.2.3\r\n\r\n").getBytes(StandardCharsets.UTF_8));
+            output.closeEntry();
+            output.putNextEntry(new ZipEntry("META-INF/mods.toml"));
+            output.write(modsToml.getBytes(StandardCharsets.UTF_8));
+            output.closeEntry();
+        }
+
+        LegacyJar inspected;
+        try (ZipFile zip = new ZipFile(jarPath.toFile())) {
+            inspected = LegacyJarInspector.inspectForge1201(zip, jarPath);
+        }
+
+        assertNotNull(inspected, "an unresolved ${minecraft_version_range} must not hide that loaderVersion [47,) is 1.20.1");
+        assertEquals(1, inspected.mods.size());
+        assertEquals("1.2.3", inspected.mods.get(0).version, "Forge's ${file.jarVersion} comes from Implementation-Version");
+    }
+
+    @Test
     void doesNotGuessPlaceholderOwnerForMultiModJar(@TempDir Path tempDir) throws Exception {
         Path jarPath = tempDir.resolve("multi-mod.jar");
         String modsToml = """

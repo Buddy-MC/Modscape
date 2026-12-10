@@ -71,6 +71,11 @@ public final class Caps1201 {
         return nativeGet(recv, cap, null, true);
     }
 
+    /** The interface default of {@link ICapabilityProvider#getCapability}: a class without its own implementation. */
+    public static <T> LazyOptional<T> defaultGetCapability(Object recv, Capability<T> cap, Direction side) {
+        return nativeGet(recv, cap, side, true);
+    }
+
     /** {@code super.getCapability(cap, side)} of a legacy class whose parent is a Minecraft class: what the base object offers by itself. */
     public static <T> LazyOptional<T> superGetCapability(Object recv, Capability<T> cap, Direction side) {
         return nativeGet(recv, cap, side, false);

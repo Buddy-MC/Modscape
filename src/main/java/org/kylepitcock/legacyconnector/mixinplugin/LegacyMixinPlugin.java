@@ -153,6 +153,8 @@ public final class LegacyMixinPlugin implements IMixinConfigPlugin {
         Matcher tables = DEPENDENCY_TABLE.matcher(toml);
         while (tables.find()) {
             String owner = tables.group(1).trim().toLowerCase(java.util.Locale.ROOT);
+            // The generated metadata keeps the source mods.toml's quoted table header ([[dependencies."modid"]]).
+            if (owner.length() > 1 && owner.startsWith("\"") && owner.endsWith("\"")) owner = owner.substring(1, owner.length() - 1);
             if (!ownedModIds.contains(owner)) continue;
             Matcher dependency = DEPENDENCY_ID.matcher(tables.group(2));
             if (dependency.find()) {
@@ -209,6 +211,8 @@ public final class LegacyMixinPlugin implements IMixinConfigPlugin {
         private final ConcurrentHashMap<String, List<String>> pendingChecks = new ConcurrentHashMap<>();
         private final ConcurrentHashMap<String, Set<String>> modIdsByRoot = new ConcurrentHashMap<>();
         private final ConcurrentHashMap<String, Map<String, Set<String>>> dependenciesByRoot = new ConcurrentHashMap<>();
+        /** mod id to its declared dependency ids, across every translated jar (a mod's dependency chain crosses jars). */
+        private volatile Map<String, Set<String>> globalDependencies = Map.of();
         private volatile boolean rootsScanned;
         private java.lang.reflect.Field mixinsField;
 
@@ -288,8 +292,17 @@ public final class LegacyMixinPlugin implements IMixinConfigPlugin {
                 Set<String> targetIds = modIdsByRoot.get(targetRoot);
                 Set<String> mixinIds = modIdsByRoot.get(mixinRoot);
                 Map<String, Set<String>> dependencies = dependenciesByRoot.get(mixinRoot);
-                return targetIds != null && mixinIds != null && dependencies != null
-                        && LegacyMixinPlugin.declaresDependency(mixinIds, targetIds, dependencies);
+                if (targetIds == null || mixinIds == null) return false;
+                // Forge applied an addon's mixins on a base mod's classes through a transitive dependency (addon -> addon -> base); follow the chain.
+                java.util.ArrayDeque<String> queue = new java.util.ArrayDeque<>(mixinIds);
+                Set<String> seen = new HashSet<>(mixinIds);
+                while (!queue.isEmpty()) {
+                    for (String dep : globalDependencies.getOrDefault(queue.poll(), Set.of())) {
+                        if (targetIds.contains(dep)) return true;
+                        if (seen.add(dep)) queue.add(dep);
+                    }
+                }
+                return false;
             } catch (RuntimeException e) {
                 return false;
             }
@@ -370,6 +383,11 @@ public final class LegacyMixinPlugin implements IMixinConfigPlugin {
                     // Keep the isolation rule when metadata cannot be read.
                 }
             }
+            Map<String, Set<String>> all = new HashMap<>();
+            for (Map<String, Set<String>> one : dependenciesByRoot.values()) {
+                for (Map.Entry<String, Set<String>> e : one.entrySet()) all.computeIfAbsent(e.getKey(), k -> new HashSet<>()).addAll(e.getValue());
+            }
+            globalDependencies = all;
             rootsScanned = true;
         }
 

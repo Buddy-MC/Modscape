@@ -6,12 +6,20 @@ import com.google.gson.JsonObject;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DynamicOps;
 import com.mojang.serialization.JsonOps;
+import net.minecraft.advancements.CriterionTrigger;
 import net.minecraft.advancements.critereon.ContextAwarePredicate;
+import net.minecraft.advancements.critereon.DistanceTrigger;
 import net.minecraft.advancements.critereon.EntityPredicate;
+import net.minecraft.advancements.critereon.InventoryChangeTrigger;
 import net.minecraft.advancements.critereon.ItemPredicate;
+import net.minecraft.advancements.critereon.ItemUsedOnLocationTrigger;
+import net.minecraft.advancements.critereon.KilledTrigger;
 import net.minecraft.advancements.critereon.LocationPredicate;
+import net.minecraft.advancements.critereon.PickedUpItemTrigger;
+import net.minecraft.advancements.critereon.PlayerTrigger;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.resources.RegistryOps;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
@@ -28,7 +36,56 @@ public final class CritCompat {
     private static final Logger LOG = LoggerFactory.getLogger("LegacyConnector/triggers");
     static final ThreadLocal<DynamicOps<?>> CURRENT = new ThreadLocal<>();
 
+    /**
+     * 1.20.1 criterion triggers carried their id in the object ({@code new KilledTrigger(id)}); 1.21.1 triggers are registered by name and constructed without
+     * one. The translated constructor call constructs the 1.21.1 object and records the id here, so {@code CriteriaTriggers.register} can register it under the
+     * name the mod's advancement JSON uses.
+     */
+    private static final java.util.Map<CriterionTrigger<?>, ResourceLocation> LEGACY_IDS =
+            java.util.Collections.synchronizedMap(new java.util.IdentityHashMap<>());
+
     private CritCompat() {}
+
+    public static KilledTrigger newKilledTrigger(ResourceLocation id) {
+        KilledTrigger trigger = new KilledTrigger();
+        LEGACY_IDS.put(trigger, id);
+        return trigger;
+    }
+
+    public static PlayerTrigger newPlayerTrigger(ResourceLocation id) {
+        PlayerTrigger trigger = new PlayerTrigger();
+        LEGACY_IDS.put(trigger, id);
+        return trigger;
+    }
+
+    public static InventoryChangeTrigger newInventoryChangeTrigger(ResourceLocation id) {
+        InventoryChangeTrigger trigger = new InventoryChangeTrigger();
+        LEGACY_IDS.put(trigger, id);
+        return trigger;
+    }
+
+    public static DistanceTrigger newDistanceTrigger(ResourceLocation id) {
+        DistanceTrigger trigger = new DistanceTrigger();
+        LEGACY_IDS.put(trigger, id);
+        return trigger;
+    }
+
+    public static ItemUsedOnLocationTrigger newItemUsedOnLocationTrigger(ResourceLocation id) {
+        ItemUsedOnLocationTrigger trigger = new ItemUsedOnLocationTrigger();
+        LEGACY_IDS.put(trigger, id);
+        return trigger;
+    }
+
+    public static PickedUpItemTrigger newPickedUpItemTrigger(ResourceLocation id) {
+        PickedUpItemTrigger trigger = new PickedUpItemTrigger();
+        LEGACY_IDS.put(trigger, id);
+        return trigger;
+    }
+
+    /** The 1.20.1 id this layer gave the trigger, or null (a trigger made by 1.21.1 code). */
+    public static ResourceLocation legacyId(CriterionTrigger<?> trigger) {
+        return LEGACY_IDS.get(trigger);
+    }
 
     static DynamicOps<?> ops() {
         DynamicOps<?> ops = CURRENT.get();

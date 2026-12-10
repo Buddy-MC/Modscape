@@ -457,8 +457,13 @@ public final class LegacyJarInspector {
         LegacyJar jar = new LegacyJar(path);
         readManifest(zip, jar);
         jar.coreModClass = null; // a Forge 1.20.1 jar has no FML coremod plugin
+        String fileVersion = manifestImplementationVersion(zip);
         for (LegacyModDecl d : mods) {
             if (d.name == null) d.name = d.legacyId;
+            // Forge replaces ${file.jarVersion} with the manifest's Implementation-Version (several mods ship the token unresolved).
+            if (d.version != null && d.version.contains("${file.jarVersion}") && fileVersion != null) {
+                d.version = d.version.replace("${file.jarVersion}", fileVersion);
+            }
             if (d.version == null || d.version.isBlank()) d.version = "0.0.0-legacy";
             d.mainClass = "";
             jar.mods.add(d);
@@ -584,7 +589,9 @@ public final class LegacyJarInspector {
      */
     private static String forge1201Evidence(ZipFile zip, String text, String loader) throws IOException {
         String mc = dependencyRange(text, "minecraft");
-        if (mc != null) return rangeContains(mc, new int[] {1, 20, 1}) ? "mods.toml depends on minecraft " + mc : null;
+        // A Gradle build placeholder left unresolved ("${minecraft_version_range}", shipped by several mods built without processResources
+        // expansion) declares no range at all; Forge tolerates it, so it must not hide the Forge version or pack format that do tell the version.
+        if (mc != null && !mc.contains("${")) return rangeContains(mc, new int[] {1, 20, 1}) ? "mods.toml depends on minecraft " + mc : null;
         int forge = lowerBoundMajor(dependencyRange(text, "forge"));
         if (forge < 0) {
             var l = java.util.regex.Pattern.compile("(?m)^\\s*loaderVersion\\s*=\\s*[\"']([^\"']*)[\"']").matcher(text);
@@ -1099,6 +1106,17 @@ public final class LegacyJarInspector {
     private static boolean legacyCorePlugin(ZipFile zip) throws IOException {
         try (InputStream in = zip.getInputStream(zip.getEntry(JarFile.MANIFEST_NAME))) {
             return new Manifest(in).getMainAttributes().getValue("FMLCorePlugin") != null;
+        }
+    }
+
+    /** The {@code Implementation-Version} Forge substitutes for {@code ${file.jarVersion}} in {@code mods.toml}, or null. */
+    private static String manifestImplementationVersion(ZipFile zip) {
+        ZipEntry entry = zip.getEntry(JarFile.MANIFEST_NAME);
+        if (entry == null) return null;
+        try (InputStream in = zip.getInputStream(entry)) {
+            return new Manifest(in).getMainAttributes().getValue("Implementation-Version");
+        } catch (IOException | RuntimeException e) {
+            return null;
         }
     }
 

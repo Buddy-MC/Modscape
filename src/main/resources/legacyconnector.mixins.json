@@ -19,6 +19,8 @@
     "BlockEntityNullStateMixin",
     "RegistryLegacyNamesMixin",
     "StateHolderPropertyEqualsMixin",
+    "ObjectHolderSyncMixin",
+    "DevCommandArgumentCheckMixin",
     "TranslatableArgumentsMixin",
     "MappedRegistryLazyViewMixin",
     "ItemStackOversizedResultMixin",
@@ -133,6 +135,8 @@
     "CollisionContextOfNullMixin"
   ],
   "client": [
+    "ClientLoadingErrorLogMixin",
+    "ClientExtensionsDuplicateMixin",
     "LegacySpriteLoadHookMixin",
     "KeyboardCharacterPostMixin",
     "LegacyInsetFaceLightMixin",

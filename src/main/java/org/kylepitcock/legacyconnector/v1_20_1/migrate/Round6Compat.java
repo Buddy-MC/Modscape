@@ -376,4 +376,19 @@ public final class Round6Compat {
             java.util.List<net.minecraft.network.chat.Component> tooltip, net.minecraft.world.item.TooltipFlag flag) {
         block.appendHoverText(stack, net.minecraft.world.item.Item.TooltipContext.EMPTY, tooltip, flag);
     }
+
+    /** A getter of a 1.20.1 member that 1.21.1 no longer has: null (the call site casts to the member's declared type). */
+    public static Object removedAccessor(Object receiver) { return null; }
+    public static boolean removedAccessorBoolean(Object receiver) { return false; }
+    public static int removedAccessorInt(Object receiver) { return 0; }
+    public static long removedAccessorLong(Object receiver) { return 0L; }
+    public static float removedAccessorFloat(Object receiver) { return 0F; }
+    public static double removedAccessorDouble(Object receiver) { return 0D; }
+
+    /** A player renderer entry of a 1.20.1 mixin into {@code EntityRenderers.createPlayerRenderers}: model keys stay, custom skin-name strings have no slot in 1.21.1. */
+    public static com.google.common.collect.ImmutableMap.Builder<Object, Object> skinBuilderPut(com.google.common.collect.ImmutableMap.Builder<Object, Object> builder,
+            Object key, Object value) {
+        if (key instanceof net.minecraft.client.resources.PlayerSkin.Model) builder.put(key, value);
+        return builder;
+    }
 }

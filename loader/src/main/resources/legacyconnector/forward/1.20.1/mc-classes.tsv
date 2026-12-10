@@ -151,6 +151,8 @@ net/minecraft/world/item/SimpleFoiledItem	org/kylepitcock/legacyconnector/v1_20_
 # --- round 15 client: DefaultedVertexConsumer (abstract VertexConsumer with a default colour) stand-in
 com/mojang/blaze3d/vertex/DefaultedVertexConsumer	org/kylepitcock/legacyconnector/v1_20_1/migrate/Round15ClientDefaultedVertexConsumer
 net/minecraft/world/item/enchantment/FireAspectEnchantment	org/kylepitcock/legacyconnector/v1_20_1/migrate/LegacyFireAspectEnchantment
+net/minecraft/world/item/enchantment/LootBonusEnchantment	org/kylepitcock/legacyconnector/v1_20_1/migrate/LegacyLootBonusEnchantment
+net/minecraft/world/item/enchantment/SweepingEdgeEnchantment	org/kylepitcock/legacyconnector/v1_20_1/migrate/LegacySweepingEdgeEnchantment
 net/minecraft/world/item/enchantment/KnockbackEnchantment	org/kylepitcock/legacyconnector/v1_20_1/migrate/LegacyKnockbackEnchantment
 net/minecraft/world/item/enchantment/TridentLoyaltyEnchantment	org/kylepitcock/legacyconnector/v1_20_1/migrate/LegacyTridentLoyaltyEnchantment
 net/minecraft/world/item/crafting/SingleItemRecipe$Serializer$SingleItemMaker	org/kylepitcock/legacyconnector/v1_20_1/migrate/LegacySingleItemMaker
@@ -160,3 +162,5 @@ net/minecraft/client/resources/model/ModelBakery$BlockStateDefinitionException	n
 net/minecraft/client/renderer/chunk/ChunkRenderDispatcher$CompiledChunk	net/minecraft/client/renderer/chunk/SectionRenderDispatcher$CompiledSection
 # 1.21.1 decodes Vorbis to float samples (JOrbisAudioStream); this compat class keeps the 1.20.1 byte-oriented API
 com/mojang/blaze3d/audio/OggAudioStream	org/kylepitcock/legacyconnector/v1_20_1/migrate/OggAudioStreamCompat
+net/minecraft/client/Timer	org/kylepitcock/legacyconnector/v1_20_1/migrate/LegacyTimer
+net/minecraft/client/particle/SpellParticle$MobProvider	net/minecraft/client/particle/SpellParticle$Provider

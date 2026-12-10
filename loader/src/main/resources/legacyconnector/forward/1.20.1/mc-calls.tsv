@@ -178,6 +178,12 @@ net/minecraft/world/entity/ai/goal/TemptGoal	<init>	(Lnet/minecraft/world/entity
 net/minecraft/world/entity/ai/goal/FollowOwnerGoal	<init>	(Lnet/minecraft/world/entity/TamableAnimal;DFFZ)V	=args	0,1,2,3	(Lnet/minecraft/world/entity/TamableAnimal;DFF)V
 net/minecraft/world/level/levelgen/structure/templatesystem/StructurePlaceSettings	setKeepLiquids	(Z)Lnet/minecraft/world/level/levelgen/structure/templatesystem/StructurePlaceSettings;	MiscCompat	setKeepLiquids	-
 net/minecraft/advancements/CriteriaTriggers	register	(Lnet/minecraft/advancements/CriterionTrigger;)Lnet/minecraft/advancements/CriterionTrigger;	MiscCompat	registerTrigger	-
+net/minecraft/advancements/critereon/KilledTrigger	<init>	(Lnet/minecraft/resources/ResourceLocation;)V	CritCompat	newKilledTrigger	-
+net/minecraft/advancements/critereon/PlayerTrigger	<init>	(Lnet/minecraft/resources/ResourceLocation;)V	CritCompat	newPlayerTrigger	-
+net/minecraft/advancements/critereon/InventoryChangeTrigger	<init>	(Lnet/minecraft/resources/ResourceLocation;)V	CritCompat	newInventoryChangeTrigger	-
+net/minecraft/advancements/critereon/DistanceTrigger	<init>	(Lnet/minecraft/resources/ResourceLocation;)V	CritCompat	newDistanceTrigger	-
+net/minecraft/advancements/critereon/ItemUsedOnLocationTrigger	<init>	(Lnet/minecraft/resources/ResourceLocation;)V	CritCompat	newItemUsedOnLocationTrigger	-
+net/minecraft/advancements/critereon/PickedUpItemTrigger	<init>	(Lnet/minecraft/resources/ResourceLocation;)V	CritCompat	newPickedUpItemTrigger	-
 net/minecraft/world/entity/Entity	setMaxUpStep	(F)V	EntityCompat	setMaxUpStep
 net/minecraft/world/entity/Entity	getStepHeight	()F	=	maxUpStep
 net/minecraft/world/entity/LivingEntity	dropExperience	()V	EntityCompat	dropExperience
@@ -416,6 +422,7 @@ net/minecraft/client/gui/components/MultiLineLabel	renderLeftAligned	(Lnet/minec
 net/minecraft/client/renderer/RenderType	glintDirect	()Lnet/minecraft/client/renderer/RenderType;	MiddleClientCompat	glintDirect
 net/minecraft/client/renderer/RenderType	armorGlint	()Lnet/minecraft/client/renderer/RenderType;	MiddleClientCompat	armorGlint
 # --- middle/tail batch 3
+net/minecraft/util/valueproviders/IntProvider	codec	(IILcom/mojang/serialization/Codec;)Lcom/mojang/serialization/Codec;	=	validateCodec	(IILcom/mojang/serialization/Codec;)Lcom/mojang/serialization/Codec;
 net/minecraft/world/level/block/DropExperienceBlock	<init>	(Lnet/minecraft/world/level/block/state/BlockBehaviour$Properties;)V	=args	MiddleCompat.zeroXp@0,0	(Lnet/minecraft/util/valueproviders/IntProvider;Lnet/minecraft/world/level/block/state/BlockBehaviour$Properties;)V
 net/minecraft/world/level/block/DropExperienceBlock	<init>	(Lnet/minecraft/world/level/block/state/BlockBehaviour$Properties;Lnet/minecraft/util/valueproviders/IntProvider;)V	=args	1,0	(Lnet/minecraft/util/valueproviders/IntProvider;Lnet/minecraft/world/level/block/state/BlockBehaviour$Properties;)V
 net/minecraft/world/entity/projectile/Arrow	<init>	(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/LivingEntity;)V	=args	0,1,MiddleCompat.arrowStack@0,MiddleCompat.noWeapon@0	(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemStack;)V
@@ -1253,3 +1260,5 @@ net/minecraft/network/protocol/game/ServerboundSetCreativeModeSlotPacket	getSlot
 # 1.20.1 Forge's SpriteContents constructor carried ForgeTextureMetadata; 1.21.1 dropped it
 net/minecraft/client/renderer/texture/SpriteContents	<init>	(Lnet/minecraft/resources/ResourceLocation;Lnet/minecraft/client/resources/metadata/animation/FrameSize;Lcom/mojang/blaze3d/platform/NativeImage;Lnet/minecraft/client/resources/metadata/animation/AnimationMetadataSection;Lnet/neoforged/neoforge/client/textures/ForgeTextureMetadata;)V	=args	0,1,2,Round3Compat.spriteMeta@3	(Lnet/minecraft/resources/ResourceLocation;Lnet/minecraft/client/resources/metadata/animation/FrameSize;Lcom/mojang/blaze3d/platform/NativeImage;Lnet/minecraft/server/packs/resources/ResourceMetadata;)V
 net/minecraft/world/food/FoodData	eat	(Lnet/minecraft/world/item/Item;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/entity/LivingEntity;)V	MiscCompat	foodDataEat
+net/minecraft/client/Minecraft	$get$timer	()Lorg/kylepitcock/legacyconnector/v1_20_1/migrate/LegacyTimer;	ClientCompat	legacyTimer	-
+net/minecraft/client/Minecraft	$set$timer	(Lorg/kylepitcock/legacyconnector/v1_20_1/migrate/LegacyTimer;)V	ClientCompat	setLegacyTimer	-

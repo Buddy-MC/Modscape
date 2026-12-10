@@ -46,7 +46,7 @@ import org.objectweb.asm.tree.TypeInsnNode;
  */
 public final class SoftLink1201 implements Opcodes {
     static final String RUNTIME = Mc1201Tables.HELPER_PACKAGE + "SoftLink1201Runtime";
-    private static final String[] HOST_PREFIXES = {"net/minecraft/", "net/neoforged/neoforge/", "com/mojang/blaze3d/", "com/mojang/math/"};
+    private static final String[] HOST_PREFIXES = {"net/minecraft/", "net/neoforged/neoforge/", "com/mojang/blaze3d/", "com/mojang/math/", "com/mojang/serialization/"};
     private static final Set<String> OBJECT_METHODS = Set.of("equals(Ljava/lang/Object;)Z", "hashCode()I", "toString()Ljava/lang/String;",
             "getClass()Ljava/lang/Class;", "notify()V", "notifyAll()V", "wait()V", "wait(J)V", "wait(JI)V", "clone()Ljava/lang/Object;", "finalize()V");
     private static final String MIXIN = "Lorg/spongepowered/asm/mixin/Mixin;";
@@ -105,9 +105,13 @@ public final class SoftLink1201 implements Opcodes {
         return false;
     }
 
+    private static final ClassLoader LOADER_CLASSLOADER = SoftLink1201.class.getClassLoader();
+
     /** A class of the 1.21.1 namespaces that exists neither in the mod nor in Minecraft/NeoForge. */
     private boolean missingClass(String name) {
         if (name == null || name.startsWith("[")) return false;
+        // DataFixerUpper is not in the member index; ask the real class path instead of treating every DFU class as missing (Codec is certainly there).
+        if (name.startsWith("com/mojang/serialization/") && LOADER_CLASSLOADER != null && LOADER_CLASSLOADER.getResource(name + ".class") != null) return false;
         return hostName(name) && !mod.containsKey(name) && !McMembers1201.hasClass(name);
     }
 

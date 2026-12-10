@@ -124,7 +124,7 @@ final class Mixin1201 {
         if (targets.size() == 1) st.stringsMoved += ChatMixin1201.apply(node, targets.get(0));
         if (targets.size() == 1) {
             boolean stoodIn = false;
-            for (MethodNode m : node.methods) stoodIn |= standInRemovedStaticMember(m, targets.get(0), node.name, st);
+            for (MethodNode m : node.methods) stoodIn |= standInRemovedStaticMember(m, targets.get(0), node.name, h, st);
             // nothing left for Mixin to do in an interface that only held such accessors: leave it a plain interface (static helpers), out of the config
             if (stoodIn && node.methods.stream().allMatch(m -> (m.access & (org.objectweb.asm.Opcodes.ACC_ABSTRACT)) == 0 && (m.invisibleAnnotations == null || m.invisibleAnnotations.isEmpty()) && (m.visibleAnnotations == null || m.visibleAnnotations.isEmpty()))) {
                 st.droppedClasses.add(node.name);
@@ -137,7 +137,8 @@ final class Mixin1201 {
         if (targets.size() == 1 && (node.access & org.objectweb.asm.Opcodes.ACC_INTERFACE) != 0) {
             boolean instanceStoodIn = false;
             List<MethodNode> stoodIn = new ArrayList<>();
-            for (MethodNode m : node.methods) if (standInRemovedInstanceAccessor(m, targets.get(0), node.name, st)) stoodIn.add(m);
+            for (MethodNode m : node.methods) if (standInRemovedInstanceAccessor(m, targets.get(0), node.name, h, st)) stoodIn.add(m);
+            for (MethodNode m : node.methods) if (neutralizeMissingInvoker(m, targets.get(0), h)) stoodIn.add(m);
             instanceStoodIn = !stoodIn.isEmpty();
             // the stood-in method must leave the interface: an abstract method without @Accessor makes Mixin treat the rest as a plain interface mixin, which cannot target a class
             if (instanceStoodIn) node.methods.removeAll(stoodIn);
@@ -153,6 +154,7 @@ final class Mixin1201 {
         st.shadowsRetargeted += retargetInheritedShadowMethods(node, targets, h);
         st.unusedShadowsRemoved += removeUnusedMissingShadows(node, targets, h, st.repair.notes);
         st.repair.dropped += (int) st.repair.notes.stream().filter(n -> n.startsWith("Mixin " + node.name + ": injector ")).count();
+        removeMissingShadowDeadCode(node, targets, h, st);
         String shadow = missingShadow(node, targets, h);
         if (shadow != null) {
             st.dropped.add(node.name + " (@Shadow " + shadow + " does not exist in " + targets.get(0) + ")");
@@ -173,6 +175,11 @@ final class Mixin1201 {
                 return 0;
             }
         }
+        // A mixin that extends a 1.20.1 API base class of the layer (Forge's CapabilityProvider): the base is not in the 1.21.1 target's hierarchy, and
+        // Mixin refuses the whole mixin ("Super class ... was not found in the hierarchy"), losing the interface it adds (EndingLibrary's ExtraEntity).
+        dropShimSuperclass(node, st);
+        // 1.20.1 keyed player renderers by skin name strings; 1.21.1 by PlayerSkin.Model, and a foreign key makes every consumer of the map fail.
+        neutralizeCustomSkinRenderers(node, targets, st);
         // target proof: every injector against the 1.21.1 classes; added parameters re-signed, gone or unrepairable injections removed one by one
         int before = st.repair.handlersChanged;
         InjectionRepair.run(node, targets, new McHostIndex1201(h), hints, st.repair);
@@ -200,7 +207,7 @@ final class Mixin1201 {
      * the call site gets an AbstractMethodError). The annotation goes and the mixin leaves its config (a plain interface); call sites ({@code ((Accessor) x).getX()}) go
      * to the migrate helper directly ({@link #redirectStandIns}), the cast included.
      */
-    static boolean standInRemovedInstanceAccessor(MethodNode m, String target, String mixinClass, Stats st) {
+    static boolean standInRemovedInstanceAccessor(MethodNode m, String target, String mixinClass, Mc1201Hierarchy h, Stats st) {
         if ((m.access & org.objectweb.asm.Opcodes.ACC_ABSTRACT) == 0 || (m.access & org.objectweb.asm.Opcodes.ACC_STATIC) != 0 || !m.desc.startsWith("()")) return false;
         List<AnnotationNode> owner = m.invisibleAnnotations;
         AnnotationNode a = find(owner, "Lorg/spongepowered/asm/mixin/gen/Accessor;");
@@ -214,10 +221,149 @@ final class Mixin1201 {
         }
         if (name == null) return false;
         String helper = REMOVED_INSTANCE_FIELDS.get(target + "." + name);
-        if (helper == null) return false;
+        if (helper == null) {
+            // No table row: stand in only when the 1.21.1 target provably lacks the field (a foreign accessor into a removed member). The default value is what
+            // the mod's own null checks expect; the alternative is Mixin skipping the accessor and every call site throwing NoSuchMethodError.
+            if (!Boolean.FALSE.equals(hasFieldOfType(target, name, Type.getReturnType(m.desc).getDescriptor(), h, new java.util.HashSet<>()))) return false;
+            helper = genericAccessor(Type.getReturnType(m.desc));
+            if (helper == null) return false;
+        }
         owner.remove(a);
         st.instanceStandIns.put(mixinClass + "." + m.name + m.desc, helper);
         return true;
+    }
+
+    /**
+     * A mixin into {@code EntityRenderers.createPlayerRenderers} that adds a renderer under a custom skin name ("goety:lich") puts a String key into the
+     * map that is keyed by {@code PlayerSkin.Model} in 1.21.1; the next mod iterating it throws ClassCastException. Such puts go to a helper that keeps
+     * model keys and drops custom names (1.21.1 has no slot for them; the mob/player falls back to the default model).
+     */
+    private static int neutralizeCustomSkinRenderers(ClassNode node, List<String> targets, Stats st) {
+        if (!targets.contains("net/minecraft/client/renderer/entity/EntityRenderers")) return 0;
+        int n = 0;
+        for (MethodNode m : node.methods) {
+            for (org.objectweb.asm.tree.AbstractInsnNode in : m.instructions.toArray()) {
+                if (!(in instanceof org.objectweb.asm.tree.MethodInsnNode mi) || mi.getOpcode() != org.objectweb.asm.Opcodes.INVOKEVIRTUAL) continue;
+                if (!mi.owner.equals("com/google/common/collect/ImmutableMap$Builder") || !mi.name.equals("put")
+                        || !mi.desc.equals("(Ljava/lang/Object;Ljava/lang/Object;)Lcom/google/common/collect/ImmutableMap$Builder;")) continue;
+                m.instructions.set(mi, new org.objectweb.asm.tree.MethodInsnNode(org.objectweb.asm.Opcodes.INVOKESTATIC,
+                        Mc1201Tables.HELPER_PACKAGE + "Round6Compat", "skinBuilderPut",
+                        "(Lcom/google/common/collect/ImmutableMap$Builder;Ljava/lang/Object;Ljava/lang/Object;)Lcom/google/common/collect/ImmutableMap$Builder;", false));
+                n++;
+            }
+        }
+        if (n > 0) st.repair.notes.add("Mixin " + node.name + ": " + n + " player renderer(s) under a custom 1.20.1 skin name were dropped (1.21.1 skins are PlayerSkin.Model)");
+        return n;
+    }
+
+    /** {mixin's 1.20.1 base class it extends; those are shim/migrate classes, never game classes of the 1.21.1 hierarchy}. */
+    private static final String[] SHIM_SUPER_PREFIXES = {"legacyconnector/", "org/kylepitcock/legacyconnector/"};
+
+    /**
+     * A mixin extending a layer shim class (Forge's {@code CapabilityProvider}) cannot apply: Mixin requires the superclass to be in the target's hierarchy.
+     * Drop the superclass (its constructor call becomes {@code Object.<init>}) and keep the interfaces and fields the mixin adds; the shim base only carried
+     * the 1.20.1 convenience members, and the mixin's own code (plus the layer's capability system) does not call super on it.
+     */
+    private static void dropShimSuperclass(ClassNode node, Stats st) {
+        String old = node.superName;
+        if (old == null) return;
+        boolean shim = false;
+        for (String p : SHIM_SUPER_PREFIXES) if (old.startsWith(p)) shim = true;
+        if (!shim) return;
+        node.superName = "java/lang/Object";
+        node.signature = null; // the class signature still named the dropped generic superclass
+        for (MethodNode m : node.methods) {
+            if (!m.name.equals("<init>")) continue;
+            for (org.objectweb.asm.tree.AbstractInsnNode in : m.instructions.toArray()) {
+                if (!(in instanceof org.objectweb.asm.tree.MethodInsnNode mi) || mi.getOpcode() != org.objectweb.asm.Opcodes.INVOKESPECIAL
+                        || !mi.owner.equals(old) || !mi.name.equals("<init>")) continue;
+                // drop the argument loads of the old super constructor; they are simple local loads or constants (this base took one Class)
+                org.objectweb.asm.Type[] args = org.objectweb.asm.Type.getArgumentTypes(mi.desc);
+                org.objectweb.asm.tree.AbstractInsnNode at = mi.getPrevious();
+                boolean simple = true;
+                for (int i = args.length - 1; i >= 0; i--) {
+                    if (at == null) { simple = false; break; }
+                    int sort = at.getType();
+                    boolean ok = at instanceof org.objectweb.asm.tree.VarInsnNode || at instanceof org.objectweb.asm.tree.LdcInsnNode
+                            || (sort == org.objectweb.asm.tree.AbstractInsnNode.INSN && at.getOpcode() >= org.objectweb.asm.Opcodes.ICONST_M1
+                            && at.getOpcode() <= org.objectweb.asm.Opcodes.DCONST_1);
+                    if (!ok) { simple = false; break; }
+                    at = at.getPrevious();
+                }
+                if (!simple) continue; // leave it: Mixin reports the superclass error instead of a broken constructor
+                for (int i = 0; i < args.length; i++) {
+                    org.objectweb.asm.tree.AbstractInsnNode prev = mi.getPrevious();
+                    if (prev != null) m.instructions.remove(prev);
+                }
+                m.instructions.set(mi, new org.objectweb.asm.tree.MethodInsnNode(org.objectweb.asm.Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false));
+            }
+        }
+        st.repair.notes.add("Mixin " + node.name + ": superclass " + old + " (1.20.1 API base of the layer, not in the 1.21.1 hierarchy) dropped");
+    }
+
+    /** The annotation of an {@code @Invoker} on the method, or the annotation itself, or null. */
+    private static AnnotationNode invokerAnnotation(MethodNode m) {
+        AnnotationNode a = find(m.invisibleAnnotations, "Lorg/spongepowered/asm/mixin/gen/Invoker;");
+        if (a == null) a = find(m.visibleAnnotations, "Lorg/spongepowered/asm/mixin/gen/Invoker;");
+        return a;
+    }
+
+    /**
+     * An {@code @Invoker} whose 1.21.1 target (same name and descriptor) provably does not exist would make Mixin refuse the whole accessor interface: every
+     * accessor in it would then be missing, and classes implementing the interface (another mod's wrapper renderer) fail with AbstractMethodError on methods
+     * that should have been generated. The annotation goes and the method becomes a default method that throws only when it is really invoked; the valid
+     * accessors of the same interface keep applying.
+     */
+    static boolean neutralizeMissingInvoker(MethodNode m, String target, Mc1201Hierarchy h) {
+        AnnotationNode a = invokerAnnotation(m);
+        if (a == null) return false;
+        String name = m.name;
+        if (a.values != null) for (int i = 0; i + 1 < a.values.size(); i += 2) if ("value".equals(a.values.get(i)) && a.values.get(i + 1) instanceof String s) name = s;
+        if (!Boolean.FALSE.equals(hasMethodOfType(target, name, m.desc, h, new java.util.HashSet<>()))) return false;
+        List<AnnotationNode> owner = find(m.invisibleAnnotations, "Lorg/spongepowered/asm/mixin/gen/Invoker;") != null ? m.invisibleAnnotations : m.visibleAnnotations;
+        if (owner != null) owner.remove(a);
+        m.access = (m.access & ~org.objectweb.asm.Opcodes.ACC_ABSTRACT) | org.objectweb.asm.Opcodes.ACC_PUBLIC;
+        m.instructions.clear();
+        if (m.tryCatchBlocks != null) m.tryCatchBlocks.clear();
+        if (m.localVariables != null) m.localVariables.clear();
+        m.instructions.add(new org.objectweb.asm.tree.TypeInsnNode(org.objectweb.asm.Opcodes.NEW, "java/lang/UnsupportedOperationException"));
+        m.instructions.add(new org.objectweb.asm.tree.InsnNode(org.objectweb.asm.Opcodes.DUP));
+        m.instructions.add(new org.objectweb.asm.tree.LdcInsnNode("Legacy Connector: the 1.20.1 invoker "
+                + m.name + m.desc + " has no target in Minecraft 1.21.1; the feature that needs it is unavailable"));
+        m.instructions.add(new org.objectweb.asm.tree.MethodInsnNode(org.objectweb.asm.Opcodes.INVOKESPECIAL, "java/lang/UnsupportedOperationException",
+                "<init>", "(Ljava/lang/String;)V", false));
+        m.instructions.add(new org.objectweb.asm.tree.InsnNode(org.objectweb.asm.Opcodes.ATHROW));
+        m.maxStack = 3;
+        m.maxLocals = Math.max(1, (m.access & org.objectweb.asm.Opcodes.ACC_STATIC) != 0 ? 0 : 1);
+        return true;
+    }
+
+    /** Whether the target (or a superclass) has a method of exactly this name and descriptor; null when part of the chain is not indexed. */
+    private static Boolean hasMethodOfType(String owner, String name, String desc, Mc1201Hierarchy h, java.util.Set<String> seen) {
+        if (owner.startsWith("java/") || !seen.add(owner)) return false;
+        McMembers1201.Members mm = McMembers1201.get(owner);
+        if (mm == null) return null;
+        for (String f : mm.methods()) if (f.equals(name + desc)) return true;
+        Boolean result = false;
+        for (String s : h.supers(owner)) {
+            Boolean r = hasMethodOfType(s, name, desc, h, seen);
+            if (r == null) result = null;
+            else if (r) return true;
+        }
+        return result;
+    }
+
+    /** The default-returning Round6Compat helper for a missing accessor of this return type, or null when none can be emitted. */
+    private static String genericAccessor(Type ret) {
+        return switch (ret.getSort()) {
+            case Type.OBJECT, Type.ARRAY -> "removedAccessor";
+            case Type.BOOLEAN -> "removedAccessorBoolean";
+            case Type.INT -> "removedAccessorInt";
+            case Type.LONG -> "removedAccessorLong";
+            case Type.FLOAT -> "removedAccessorFloat";
+            case Type.DOUBLE -> "removedAccessorDouble";
+            default -> null;
+        };
     }
 
     /**
@@ -225,7 +371,7 @@ final class Mixin1201 {
      * member that 1.21.1 no longer has cannot apply: Mixin skips the mixin and the call site then fails with {@code NoSuchMethodError getX$mixin$md$...}. For the
      * members in {@link #REMOVED_STATIC_MEMBERS} the annotation is dropped and the body calls the migrate helper, so callers keep working.
      */
-    static boolean standInRemovedStaticMember(MethodNode m, String target, String mixinClass, Stats st) {
+    static boolean standInRemovedStaticMember(MethodNode m, String target, String mixinClass, Mc1201Hierarchy h, Stats st) {
         int acc = m.access;
         if ((acc & org.objectweb.asm.Opcodes.ACC_STATIC) == 0 || (acc & org.objectweb.asm.Opcodes.ACC_ABSTRACT) != 0) return false;
         boolean invoker = false;
@@ -241,7 +387,31 @@ final class Mixin1201 {
         if (a.values != null) for (int i = 0; i + 1 < a.values.size(); i += 2) if ("value".equals(a.values.get(i)) && a.values.get(i + 1) instanceof String s) name = s;
         if (name == null) return false;
         String helper = REMOVED_STATIC_MEMBERS.get(target + "." + name);
-        if (helper == null) return false;
+        if (helper == null) {
+            // No table row. A static @Accessor of a field the 1.21.1 target provably lacks is rewritten to return the field's default: Mixin skips the accessor
+            // and the interface's own body then calls a generated method that does not exist (NoSuchMethodError at the first call). @Invoker cannot be emulated.
+            if (invoker) return false;
+            if (!Boolean.FALSE.equals(hasFieldOfType(target, name, Type.getReturnType(m.desc).getDescriptor(), h, new java.util.HashSet<>()))) return false;
+            // Call sites go to the default-returning helper (the interface leaves its config; a class of a mixin package that no config defines cannot be
+            // loaded, and an interface mixin left without annotations is invalid).
+            Type ret = Type.getReturnType(m.desc);
+            st.standIns.put(mixinClass + "." + m.name + m.desc, genericAccessor(ret));
+            owner.remove(a);
+            m.instructions.clear();
+            m.tryCatchBlocks.clear();
+            if (m.localVariables != null) m.localVariables.clear();
+            switch (ret.getSort()) {
+                case Type.OBJECT, Type.ARRAY -> m.instructions.add(new org.objectweb.asm.tree.InsnNode(org.objectweb.asm.Opcodes.ACONST_NULL));
+                case Type.LONG -> m.instructions.add(new org.objectweb.asm.tree.InsnNode(org.objectweb.asm.Opcodes.LCONST_0));
+                case Type.FLOAT -> m.instructions.add(new org.objectweb.asm.tree.InsnNode(org.objectweb.asm.Opcodes.FCONST_0));
+                case Type.DOUBLE -> m.instructions.add(new org.objectweb.asm.tree.InsnNode(org.objectweb.asm.Opcodes.DCONST_0));
+                default -> m.instructions.add(new org.objectweb.asm.tree.InsnNode(org.objectweb.asm.Opcodes.ICONST_0));
+            }
+            m.instructions.add(new org.objectweb.asm.tree.InsnNode(ret.getOpcode(org.objectweb.asm.Opcodes.IRETURN)));
+            m.maxStack = 2;
+            m.maxLocals = Math.max(1, Type.getArgumentTypes(m.desc).length == 0 ? 0 : 1);
+            return true;
+        }
         owner.remove(a);
         st.standIns.put(mixinClass + "." + m.name + m.desc, helper + (invoker ? "" : ""));
         m.instructions.clear();
@@ -274,8 +444,20 @@ final class Mixin1201 {
                 if (helper == null) continue;
                 // ((Accessor) region).getX(): the cast cannot hold (the interface is no longer mixed in), the helper takes the plain object
                 if (in.getPrevious() instanceof org.objectweb.asm.tree.TypeInsnNode cast && cast.getOpcode() == org.objectweb.asm.Opcodes.CHECKCAST && cast.desc.equals(mi.owner)) m.instructions.remove(cast);
-                m.instructions.set(mi, new org.objectweb.asm.tree.MethodInsnNode(org.objectweb.asm.Opcodes.INVOKESTATIC, "org/kylepitcock/legacyconnector/v1_20_1/migrate/Round6Compat",
-                        helper, "(Ljava/lang/Object;)" + Type.getReturnType(mi.desc).getDescriptor(), false));
+                Type ret = Type.getReturnType(mi.desc);
+                if (helper.equals("removedAccessor")) {
+                    // a missing accessor of an object type: null, cast back to the declared type
+                    org.objectweb.asm.tree.MethodInsnNode call = new org.objectweb.asm.tree.MethodInsnNode(org.objectweb.asm.Opcodes.INVOKESTATIC,
+                            "org/kylepitcock/legacyconnector/v1_20_1/migrate/Round6Compat", "removedAccessor", "(Ljava/lang/Object;)Ljava/lang/Object;", false);
+                    m.instructions.set(mi, call);
+                    org.objectweb.asm.tree.TypeInsnNode after = new org.objectweb.asm.tree.TypeInsnNode(org.objectweb.asm.Opcodes.CHECKCAST,
+                            ret.getSort() == Type.ARRAY ? ret.getDescriptor() : ret.getInternalName());
+                    if (call.getNext() != null) m.instructions.insertBefore(call.getNext(), after);
+                    else m.instructions.add(after);
+                } else {
+                    m.instructions.set(mi, new org.objectweb.asm.tree.MethodInsnNode(org.objectweb.asm.Opcodes.INVOKESTATIC,
+                            "org/kylepitcock/legacyconnector/v1_20_1/migrate/Round6Compat", helper, "(Ljava/lang/Object;)" + ret.getDescriptor(), false));
+                }
                 n++;
             }
         }
@@ -283,9 +465,26 @@ final class Mixin1201 {
             if (!(in instanceof org.objectweb.asm.tree.MethodInsnNode mi) || mi.getOpcode() != org.objectweb.asm.Opcodes.INVOKESTATIC) continue;
             String helper = st.standIns.get(mi.owner + "." + mi.name + mi.desc);
             if (helper == null) continue;
-            mi.owner = "org/kylepitcock/legacyconnector/v1_20_1/migrate/MiscCompat";
-            mi.name = helper;
-            mi.itf = false;
+            if (helper.startsWith("removedAccessor")) {
+                // a static accessor of a missing field: the default helper with a null receiver (the call site had no arguments)
+                Type ret = Type.getReturnType(mi.desc);
+                org.objectweb.asm.tree.InsnNode nul = new org.objectweb.asm.tree.InsnNode(org.objectweb.asm.Opcodes.ACONST_NULL);
+                m.instructions.insertBefore(mi, nul);
+                mi.owner = "org/kylepitcock/legacyconnector/v1_20_1/migrate/Round6Compat";
+                mi.name = helper;
+                mi.desc = helper.equals("removedAccessor") ? "(Ljava/lang/Object;)Ljava/lang/Object;" : "(Ljava/lang/Object;)" + ret.getDescriptor();
+                mi.itf = false;
+                if (helper.equals("removedAccessor")) {
+                    org.objectweb.asm.tree.TypeInsnNode after = new org.objectweb.asm.tree.TypeInsnNode(org.objectweb.asm.Opcodes.CHECKCAST,
+                            ret.getSort() == Type.ARRAY ? ret.getDescriptor() : ret.getInternalName());
+                    if (mi.getNext() != null) m.instructions.insertBefore(mi.getNext(), after);
+                    else m.instructions.add(after);
+                }
+            } else {
+                mi.owner = "org/kylepitcock/legacyconnector/v1_20_1/migrate/MiscCompat";
+                mi.name = helper;
+                mi.itf = false;
+            }
             n++;
         }
         return n;
@@ -297,6 +496,65 @@ final class Mixin1201 {
      * The first {@code @Shadow} member of the mixin that its single Minecraft target (and the classes above it) does not have in 1.21.1, or null. Mixin would
      * refuse the whole mixin with an {@code InvalidMixinException} at apply time; dropping it from the config names the reason in the report instead.
      */
+    /**
+     * A missing {@code @Shadow} member that a non-injector method uses would cost the whole mixin, including the interfaces it adds to the target (EndingLibrary's
+     * {@code ItemStackMixin} adds {@code ExtraItemStackItf}). Instead the member and every method that (transitively) uses it are removed; the interfaces, fields and
+     * the other methods still apply, and only the features of the removed methods are lost.
+     */
+    private static void removeMissingShadowDeadCode(ClassNode node, List<String> targets, Mc1201Hierarchy h, Stats st) {
+        if (targets.size() != 1) return;
+        String target = targets.get(0);
+        if (!target.startsWith("net/minecraft/") || McMembers1201.get(target) == null) return;
+        java.util.Set<String> dead = new java.util.HashSet<>();
+        for (MethodNode m : node.methods) {
+            if (plainShadow(m.invisibleAnnotations, m.visibleAnnotations) && Boolean.FALSE.equals(hasMember(target, m.name + m.desc, true, h, new java.util.HashSet<>()))) dead.add(m.name + m.desc);
+        }
+        for (FieldNode f : node.fields) {
+            if (plainShadow(f.invisibleAnnotations, f.visibleAnnotations) && Boolean.FALSE.equals(hasMember(target, f.name + ":" + f.desc, false, h, new java.util.HashSet<>()))) dead.add(f.name + ":" + f.desc);
+        }
+        if (dead.isEmpty()) return;
+        java.util.Map<String, Set<MethodNode>> users = new java.util.HashMap<>();
+        for (MethodNode m : node.methods) collectSelfReferences(node.name, m, users);
+        java.util.Set<MethodNode> removed = new java.util.LinkedHashSet<>();
+        boolean changed = true;
+        while (changed) {
+            changed = false;
+            for (MethodNode m : node.methods) {
+                if (removed.contains(m) || isShadowDecl(m.invisibleAnnotations, m.visibleAnnotations)) continue;
+                for (var e : users.entrySet()) {
+                    if (!dead.contains(e.getKey()) || !e.getValue().contains(m)) continue;
+                    removed.add(m);
+                    dead.add(m.name + m.desc);
+                    changed = true;
+                    break;
+                }
+            }
+        }
+        node.methods.removeIf(m -> removed.contains(m) || (dead.contains(m.name + m.desc) && isShadowDecl(m.invisibleAnnotations, m.visibleAnnotations)));
+        node.fields.removeIf(f -> dead.contains(f.name + ":" + f.desc) && isShadowDecl(f.invisibleAnnotations, f.visibleAnnotations));
+        if (!removed.isEmpty() || !dead.isEmpty()) {
+            st.repair.notes.add("Mixin " + node.name + ": @Shadow member(s) 1.21.1 no longer has and " + removed.size()
+                    + " method(s) using them were removed; the rest of the mixin (interfaces included) applies");
+        }
+    }
+
+    private static boolean isShadowDecl(List<AnnotationNode> invisible, List<AnnotationNode> visible) {
+        return hasShadow(invisible) || hasShadow(visible);
+    }
+
+    /** Self references of one method: its calls and field accesses on the mixin class itself (the shapes a {@code @Shadow} member is used through). */
+    private static void collectSelfReferences(String owner, MethodNode m, java.util.Map<String, Set<MethodNode>> users) {
+        for (org.objectweb.asm.tree.AbstractInsnNode in : m.instructions.toArray()) {
+            if (in instanceof org.objectweb.asm.tree.FieldInsnNode fi && fi.owner.equals(owner)) users.computeIfAbsent(fi.name + ":" + fi.desc, k -> new java.util.HashSet<>()).add(m);
+            else if (in instanceof org.objectweb.asm.tree.MethodInsnNode mi && mi.owner.equals(owner)) users.computeIfAbsent(mi.name + mi.desc, k -> new java.util.HashSet<>()).add(m);
+            else if (in instanceof org.objectweb.asm.tree.InvokeDynamicInsnNode id) {
+                for (Object arg : id.bsmArgs) {
+                    if (arg instanceof org.objectweb.asm.Handle handle && handle.getOwner().equals(owner)) users.computeIfAbsent(handle.getName() + handle.getDesc(), k -> new java.util.HashSet<>()).add(m);
+                }
+            }
+        }
+    }
+
     static String missingShadow(ClassNode node, List<String> targets, Mc1201Hierarchy h) {
         if (targets.size() != 1) return null;
         String target = targets.get(0);
@@ -525,6 +783,21 @@ final class Mixin1201 {
     }
 
     /** True when the class (or one above it) declares a field of this name, whatever its type; null when the chain leaves the index. */
+    /** Whether the target (or a superclass) has a field of exactly this name and type; null when part of the chain is not indexed. */
+    private static Boolean hasFieldOfType(String owner, String name, String desc, Mc1201Hierarchy h, java.util.Set<String> seen) {
+        if (owner.startsWith("java/") || !seen.add(owner)) return false;
+        McMembers1201.Members mm = McMembers1201.get(owner);
+        if (mm == null) return null;
+        for (String f : mm.fields()) if (f.equals(name + ":" + desc)) return true;
+        Boolean result = false;
+        for (String s : h.supers(owner)) {
+            Boolean r = hasFieldOfType(s, name, desc, h, seen);
+            if (r == null) result = null;
+            else if (r) return true;
+        }
+        return result;
+    }
+
     private static Boolean hasFieldNamed(String owner, String name, Mc1201Hierarchy h, java.util.Set<String> seen) {
         if (owner.startsWith("java/") || !seen.add(owner)) return false;
         McMembers1201.Members mm = McMembers1201.get(owner);

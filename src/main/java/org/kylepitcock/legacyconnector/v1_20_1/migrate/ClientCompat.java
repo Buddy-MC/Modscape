@@ -285,4 +285,23 @@ public final class ClientCompat {
     }
 
     public static void setListY1(net.minecraft.client.gui.components.AbstractSelectionList<?> list, int y1) { list.setHeight(y1 - list.getY()); }
+
+    private static final java.util.Map<net.minecraft.client.Minecraft, LegacyTimer> LEGACY_TIMERS =
+            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+
+    /** {@code Minecraft.timer}: 1.20.1's client Timer, kept as a view of the DeltaTracker so mods reading its fields see live values. */
+    public static LegacyTimer legacyTimer(net.minecraft.client.Minecraft mc) {
+        LegacyTimer timer = LEGACY_TIMERS.computeIfAbsent(mc, k -> new LegacyTimer(20.0F, System.currentTimeMillis()));
+        net.minecraft.client.DeltaTracker delta = mc.getTimer();
+        if (delta != null) {
+            timer.tickDelta = delta.getGameTimeDeltaTicks();
+            timer.partialTick = delta.getGameTimeDeltaPartialTick(true);
+        }
+        return timer;
+    }
+
+    /** {@code Minecraft.timer = ...}: 1.21.1 owns the timer; a legacy write is dropped (the view keeps following the game). */
+    public static void setLegacyTimer(net.minecraft.client.Minecraft mc, LegacyTimer timer) {
+        legacyTimer(mc);
+    }
 }

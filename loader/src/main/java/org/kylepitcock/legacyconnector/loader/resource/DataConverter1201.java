@@ -1785,6 +1785,11 @@ public final class DataConverter1201 {
         }
         if (!e.isJsonObject()) return;
         JsonObject o = e.getAsJsonObject();
+        // 1.20.1 fields typed with a plain uniform codec (CherryTrunkPlacer.branch_start_offset_from_top) wrote only the bounds; 1.21.1 dispatches on type.
+        if (!o.has("type") && !o.has("value") && (o.has("min_inclusive") || o.has("max_inclusive") || o.has("min_exclusive") || o.has("max_exclusive"))) {
+            o.addProperty("type", "minecraft:uniform");
+            c.hit("int_provider");
+        }
         if (o.has("type") && o.get("type").isJsonPrimitive() && o.get("type").getAsJsonPrimitive().isString() && NESTED_INT_PROVIDERS.contains(o.get("type").getAsString())
                 && o.has("value") && o.get("value").isJsonObject()) {
             JsonObject inner = o.getAsJsonObject("value");

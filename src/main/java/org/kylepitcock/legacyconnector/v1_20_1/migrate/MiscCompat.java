@@ -707,10 +707,15 @@ public final class MiscCompat {
     @SuppressWarnings({"unchecked", "rawtypes"})
     public static net.minecraft.advancements.CriterionTrigger registerTrigger(net.minecraft.advancements.CriterionTrigger trigger) {
         String name;
-        try {
-            name = String.valueOf(trigger.getClass().getMethod("getId").invoke(trigger));
-        } catch (ReflectiveOperationException | RuntimeException e) {
-            name = trigger.getClass().getName().toLowerCase(java.util.Locale.ROOT).replace('.', '_').replace('$', '_');
+        net.minecraft.resources.ResourceLocation legacyId = CritCompat.legacyId(trigger);
+        if (legacyId != null) {
+            name = legacyId.toString();
+        } else {
+            try {
+                name = String.valueOf(trigger.getClass().getMethod("getId").invoke(trigger));
+            } catch (ReflectiveOperationException | RuntimeException e) {
+                name = trigger.getClass().getName().toLowerCase(java.util.Locale.ROOT).replace('.', '_').replace('$', '_');
+            }
         }
         net.minecraft.core.Registry registry = BuiltInRegistries.TRIGGER_TYPES;
         return (net.minecraft.advancements.CriterionTrigger) registerLate(registry, ResourceLocation.parse(name), trigger);

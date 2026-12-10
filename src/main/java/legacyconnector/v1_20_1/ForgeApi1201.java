@@ -357,6 +357,10 @@ public final class ForgeApi1201 {
         return register.register(name, () -> {
             Object value = supplier.get();
             if (value == null) throw new NullPointerException("The supplier of " + register.getRegistryKey().location() + " entry '" + name + "' returned null");
+            // 1.20.1's decorated pot pattern registry held the texture name (a String); 1.21.1 holds a DecoratedPotPattern whose asset id is the entry id.
+            if (value instanceof String && register.getRegistryKey().equals(net.minecraft.core.registries.Registries.DECORATED_POT_PATTERN)) {
+                return new net.minecraft.world.level.block.entity.DecoratedPotPattern(ResourceLocation.fromNamespaceAndPath(register.getNamespace(), name));
+            }
             return value instanceof com.mojang.serialization.MapCodec.MapCodecCodec<?> m ? m.codec() : value;
         });
     }
@@ -366,6 +370,9 @@ public final class ForgeApi1201 {
     public static void registerEventValue(RegisterEvent event, net.minecraft.resources.ResourceKey key, ResourceLocation id, Supplier supplier) {
         event.register(key, id, () -> {
             Object value = supplier.get();
+            if (value instanceof String && key.equals(net.minecraft.core.registries.Registries.DECORATED_POT_PATTERN)) {
+                return new net.minecraft.world.level.block.entity.DecoratedPotPattern(id);
+            }
             if (!(value instanceof com.mojang.serialization.Codec<?> codec)) return value;
             if (key.equals(net.minecraft.core.registries.Registries.BIOME_SOURCE)
                     || key.equals(net.minecraft.core.registries.Registries.CHUNK_GENERATOR)
@@ -438,8 +445,42 @@ public final class ForgeApi1201 {
 
     // ---- events -------------------------------------------------------------------------------------------------------------
 
+    /**
+     * Forge's {@code Event.setCanceled}: NeoForge's default {@code ICancellableEvent.setCanceled} writes the private {@code Event.isCanceled} field, but a 1.20.1
+     * mixin may override the method on a base event class (RevelationFix's LivingEvent), so calling it from the translated super call dispatched back into the
+     * override and recursed. The field is written directly; the interface path stays as a guarded fallback.
+     */
+    private static final java.lang.reflect.Field EVENT_CANCELED = eventCanceledField();
+    private static final ThreadLocal<Boolean> SETTING_CANCELED = ThreadLocal.withInitial(() -> Boolean.FALSE);
+
+    private static java.lang.reflect.Field eventCanceledField() {
+        try {
+            java.lang.reflect.Field f = net.neoforged.bus.api.Event.class.getDeclaredField("isCanceled");
+            f.setAccessible(true);
+            return f;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
     public static void eventSetCanceled(Object event, boolean canceled) {
-        if (event instanceof net.neoforged.bus.api.ICancellableEvent c) c.setCanceled(canceled);
+        if (event == null) return;
+        if (EVENT_CANCELED != null) {
+            try {
+                EVENT_CANCELED.setBoolean(event, canceled);
+                return;
+            } catch (Throwable ignored) {
+                // a module without the field opened: use the interface method below
+            }
+        }
+        if (event instanceof net.neoforged.bus.api.ICancellableEvent c && !SETTING_CANCELED.get()) {
+            SETTING_CANCELED.set(Boolean.TRUE);
+            try {
+                c.setCanceled(canceled);
+            } finally {
+                SETTING_CANCELED.set(Boolean.FALSE);
+            }
+        }
     }
 
     public static boolean eventIsCanceled(Object event) {
@@ -471,8 +512,8 @@ public final class ForgeApi1201 {
     /** {@code DeferredRegister.create(ForgeRegistries.BLOCKS, modid)}. */
     @SuppressWarnings({"unchecked", "rawtypes"})
     public static DeferredRegister createDeferred(IForgeRegistry registry, String modid) {
-        // the key is enough for DeferredRegister (data driven registries have no object before a world loads)
-        return DeferredRegister.create((net.minecraft.resources.ResourceKey) registry.getRegistryKey(), modid);
+        // the key is enough for DeferredRegister (data driven registries have no object before a world loads); the subclass adapts values on registration
+        return new org.kylepitcock.legacyconnector.v1_20_1.migrate.LegacyDeferredRegister((net.minecraft.resources.ResourceKey) registry.getRegistryKey(), modid);
     }
 
     /** {@code RegisterRecipeBookCategoriesEvent.registerRecipeCategoryFinder(type, f)}: 1.20.1 handed the recipe to {@code f}, NeoForge 1.21.1 the holder. */
@@ -520,7 +561,7 @@ public final class ForgeApi1201 {
     /** {@code DeferredRegister.createOptional(registryKey, modid)}: a register for a registry that may not exist; FML never fires its event when it does not. */
     @SuppressWarnings({"unchecked", "rawtypes"})
     public static DeferredRegister createDeferredOptional(net.minecraft.resources.ResourceKey key, String modid) {
-        return DeferredRegister.create(key, modid);
+        return new org.kylepitcock.legacyconnector.v1_20_1.migrate.LegacyDeferredRegister(key, modid);
     }
 
     /** {@code RegistryObject.create(name, registry)}. */

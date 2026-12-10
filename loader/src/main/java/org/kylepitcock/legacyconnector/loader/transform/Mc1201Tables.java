@@ -153,6 +153,10 @@ public final class Mc1201Tables {
     static Mc1201Tables load(ForwardStage stage) {
         Mc1201Tables t = new Mc1201Tables();
         for (String[] f : rows(stage, "mc-classes.tsv", 2)) t.classes.put(f[0], f[1]);
+        // Forge API classes that moved to NeoForge: mixin annotation strings (@At targets, descriptors) name them too, not only bytecode owners.
+        for (String file : List.of("forge-event-renames.tsv", "forge-fml-renames.tsv", "forge-curated-renames.tsv")) {
+            for (String[] f : rows(stage, file, 2)) t.classes.putIfAbsent(f[0], f[1]);
+        }
         for (String[] f : rows(stage, "mc-members.tsv", 4)) t.members.put(f[0] + "." + f[1] + f[2], f[3]);
         for (String[] f : rows(stage, "mc-calls.tsv", 5)) {
             String helper = f[3].contains("/") || f[3].startsWith("=") ? f[3] : stage.helperPackage() + f[3];

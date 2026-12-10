@@ -114,12 +114,15 @@ public final class ForgeApiRewrites1201 {
                     helper = rules.get("*." + call.name + call.desc);
                     anyReceiver = helper != null;
                 }
-                if (helper == null && call.getOpcode() == Opcodes.INVOKEVIRTUAL && !call.owner.equals("net/neoforged/bus/api/ICancellableEvent")
+                boolean eventRule = false;
+                if (helper == null && (call.getOpcode() == Opcodes.INVOKEVIRTUAL || call.getOpcode() == Opcodes.INVOKESPECIAL)
+                        && !call.owner.equals("net/neoforged/bus/api/ICancellableEvent")
                         && (call.owner.startsWith("net/neoforged/") || call.owner.startsWith(FACADE_EVENTS) && call.owner.contains("Event")
                                 || modEvents != null && modEvents.test(call.owner))) {
                     // NeoForge's events are only cancellable when they say so (ICancellableEvent): Forge's Event had the methods itself
                     helper = rules.get("@event." + call.name + call.desc);
                     anyReceiver = helper != null;
+                    eventRule = helper != null;
                 }
                 // a call through a class of the jar that inherits the method (ItemStackHandlerNA.serializeNBT() where ItemStackHandlerNA extends ItemStackHandler): the
                 // rule of the declaring Minecraft/NeoForge class applies when no class of the mod declares the method on the way up; the helper takes that ancestor
@@ -145,7 +148,7 @@ public final class ForgeApiRewrites1201 {
                     helperOwner = TAIL;
                     helper = helper.substring(5);
                 }
-                if (call.getOpcode() == Opcodes.INVOKESPECIAL) {
+                if (call.getOpcode() == Opcodes.INVOKESPECIAL && !eventRule) {
                     // super.getCapability(...) of a legacy class whose parent is a Minecraft class has no method to call any more: the base behaviour is the helper's
                     boolean minecraftOwner = call.owner.startsWith("net/minecraft/") || call.owner.startsWith("net/neoforged/");
                     if (call.name.equals("<init>") || !(minecraftOwner || baseIsMinecraft != null && baseIsMinecraft.test(call.owner, call.desc))) continue;
@@ -203,7 +206,8 @@ public final class ForgeApiRewrites1201 {
      * (the method no longer overrides anything in NeoForge's block entity / entity / item classes).
      */
     static boolean markProviders(ClassNode node) {
-        if ((node.access & Opcodes.ACC_INTERFACE) != 0) return false;
+        // interfaces too: a 1.20.1 API interface often carries initCapabilities/getCapability as a default method (Goety's IWand), and the items
+        // implementing it are the providers.
         boolean marked = false;
         for (MethodNode m : node.methods) {
             // Item.initCapabilities(stack, nbt) no longer overrides anything: the facade interface lets Caps1201 call it
