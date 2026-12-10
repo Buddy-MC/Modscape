@@ -4,14 +4,29 @@
 
 **让 1.20.1 的 Forge 模组，在 NeoForge 1.21.1 里继续运行。**
 
+[![Release](https://img.shields.io/github/v/release/Buddy-MC/Modscape?label=release&color=5fd08a&labelColor=0b1110)](https://github.com/Buddy-MC/Modscape/releases)
+[![License](https://img.shields.io/github/license/Buddy-MC/Modscape?color=5fd08a&labelColor=0b1110)](LICENSE)
+[![Status](https://img.shields.io/badge/status-Alpha-d6a35c?labelColor=0b1110)](#支持范围)
+[![Minecraft](https://img.shields.io/badge/Minecraft-1.21.1-5fd08a?labelColor=0b1110)](#支持范围)
+[![NeoForge](https://img.shields.io/badge/NeoForge-21.1-5fd08a?labelColor=0b1110)](#支持范围)
+[![Issues](https://img.shields.io/github/issues/Buddy-MC/Modscape?color=d6a35c&labelColor=0b1110)](https://github.com/Buddy-MC/Modscape/issues)
+
 同时完整保留上游最成熟的两个版本线：**1.7.10** 与 **1.12.2**。
 原始 jar 不改一个字节 · 启动时翻译 · 运行时适配
 
 </div>
 
+<p align="center">
+  <img src="docs/brand-poster.png" alt="模组盛景：版本汇聚一方世界" width="100%">
+</p>
+
+> 下载：[Releases](https://github.com/Buddy-MC/Modscape/releases) ·
+> 贡献：[CONTRIBUTING](https://github.com/Buddy-MC/Modscape/blob/main/CONTRIBUTING.md) ·
+> 问题：[Issues](https://github.com/Buddy-MC/Modscape/issues) ·
+> 原理：[docs/architecture-1.20.1.html](docs/architecture-1.20.1.html)
+
 > Modscape（模组盛景）是 [Legacy Connector](https://github.com/kylepitcock/Legacy-Connector) 的瘦身分支。
-> 主线是把 **1.20.1 → 1.21.1** 这条兼容管线做扎实；
-> 上游已经成熟的 **1.7.10** 与 **1.12.2** 支持完整保留，不需要重新适配。
+> 主线是把 **1.20.1 → 1.21.1** 这条兼容管线做扎实；上游已经成熟的 **1.7.10** 与 **1.12.2** 支持完整保留。
 
 ---
 
@@ -58,9 +73,9 @@ JEI 也是同一套思路：1.20.1 mod 自带的 **JEI 15 插件**被保留，�
 
 | 版本 | 状态 |
 |---|---|
-| **Forge 1.20.1 → NeoForge 1.21.1** | **本分支主线**；上游 Alpha，按真实游玩标准验收 |
-| **Forge 1.7.10** | **上游 Beta，完整保留**；最成熟的旧版本线之一 |
-| **Forge 1.12.2** | **上游 Beta，完整保留**；最成熟的旧版本线之一 |
+| **Forge 1.20.1 → NeoForge 1.21.1** | **本分支主线**；**Alpha**，最近发版均为 Alpha，按真实游玩标准验收 |
+| **Forge 1.7.10** | 上游 **Beta**，完整保留；最成熟的旧版本线之一 |
+| **Forge 1.12.2** | 上游 **Beta**，完整保留；最成熟的旧版本线之一 |
 | Forge 1.6.4 | 上游 Beta，保留 |
 | Forge 1.5.2 / 1.4.7 | 上游 Alpha，保留 |
 | Beta 1.7.3 / 1.2.5 | 上游 Alpha，保留 |
@@ -68,14 +83,23 @@ JEI 也是同一套思路：1.20.1 mod 自带的 **JEI 15 插件**被保留，�
 
 本分支的代码改动只针对 1.20.1；1.7.10、1.12.2 及其他旧版本层保持上游原样，仍然可以正常使用。
 
-验收样本（仅作测试夹具，不写进代码逻辑）：
+实测样本（只作测试夹具，不写进代码逻辑）：
 
-- Kaleidoscope Cookery 1.6.0（Forge 1.20.1）
-- Kaleidoscope ChineseFood 1.1.14（Forge 1.20.1）
-- Kaleidoscope Sauce 0.2.1（Forge 1.20.1）
-- JEI 19.x（1.21.1 / NeoForge）
+- Alex's Mobs 1.22.9 + Citadel 2.6.3（1.20.1）
+- Goety 2.5.61.1 + Goety: Revelation 2.3.6 + EndingLibrary 2.2.3（1.20.1）
+- Bakeries 1.3.6 + Immersive Bakery 1.0.1 + Maid's Bakeries 1.1.0（1.20.1）
+- Kaleidoscope Sauce 0.2.1 + Fragrant Orchard 1.0.0-alpha（1.20.1）
+- Kaleidoscope Cookery 1.7.0 + ChineseFood 1.2.1（1.21.1 原生前置）
+- JEI 19.x（1.21.1）
+- **ATM10**（500+ 原生模组）加装以上 1.20.1 模组
 
-标准：**三个 mod 正常加载、能进世界完整游玩，JEI 能识别它们的配方。**
+标准：**能加载、能进世界、能完整游玩；JEI 能识别旧模组配方；报告 0 unresolved，降级项逐条确认。**
+
+## 联动关系
+
+低版本依赖高版本、高版本查询低版本，都经过 1.21.1 宿主：
+
+![已加载模组的联动关系](docs/linkage-mods.png)
 
 ---
 
@@ -84,7 +108,7 @@ JEI 也是同一套思路：1.20.1 mod 自带的 **JEI 15 插件**被保留，�
 ### 玩家
 
 1. 安装 **NeoForge 21.1.x**（Minecraft 1.21.1，Java 21）。
-2. 把 `modscape-<version>-neoforge-<mc>.jar` 放进 `mods/`。
+2. 从 [Releases](https://github.com/Buddy-MC/Modscape/releases) 下载 `modscape-<version>-neoforge-<mc>.jar`，放进 `mods/`。近期发版均为 **Alpha**，先备份世界。
 3. 把 1.20.1 的 Forge mod 及它依赖的库放进 `mods/1.20.1/`。1.7.10 / 1.12.2 的旧 mod 分别放 `mods/1.7.10/`、`mods/1.12.2/`。
 4. 把 **1.21.1 的 JEI** 放进 `mods/`（不要放 1.20.1 的 JEI）。
 5. 启动。首次启动会翻译每个旧 jar，之后走缓存。
@@ -138,9 +162,16 @@ docs/wiki/     上游开发文档（保留文本，剔除截图）
 run/           本地测试实例（gitignored）
 ```
 
-本仓库刻意不包含：上游的 `docs/images`、`docs/screenshots`、兼容站数据、CI workflows、`examples`。源码内容已按上游 git blob SHA 全量校验。
+上游的 `docs/images`、`docs/screenshots`、兼容站数据与 `examples` 未包含在本仓库；本仓库只保留页面部署所需的最小 workflow。
 
 ---
+
+## 参与贡献
+
+- 先读 **[CONTRIBUTING.md](https://github.com/Buddy-MC/Modscape/blob/main/CONTRIBUTING.md)**：通用规则、测试命令、PR 检查单。
+- 模组跑不了：用 **Issue 模板**提交，附 `logs/latest.log` 与 `logs/legacyconnector-report.txt`。
+- 欢迎 PR：补通用词条、修映射、加测试样本；不按 mod 写死，不提交 mod jar。
+- 请不要把兼容性问题归责于模组作者：缺少的是我们尚未收录的词条。
 
 ## 常见问题
 
@@ -164,8 +195,13 @@ mod 自带的 JEI 15 插件被保留，通用适配层把 JEI 15 的调用翻译
 
 ---
 
-## 相关链接（English）
+## 相关链接
 
+- 仓库：[Buddy-MC/Modscape](https://github.com/Buddy-MC/Modscape)
+- 下载：[Releases](https://github.com/Buddy-MC/Modscape/releases)
+- 问题：[Issues](https://github.com/Buddy-MC/Modscape/issues) · [Issue 模板](https://github.com/Buddy-MC/Modscape/issues/new/choose)
+- 贡献：[CONTRIBUTING.md](https://github.com/Buddy-MC/Modscape/blob/main/CONTRIBUTING.md)
+- 原理：[docs/architecture-1.20.1.html](docs/architecture-1.20.1.html)
 - Upstream: [kylepitcock/Legacy-Connector](https://github.com/kylepitcock/Legacy-Connector)
 - Upstream wiki: [Legacy Connector Wiki](https://github.com/kylepitcock/Legacy-Connector/wiki)
 - Source docs: [docs/wiki](docs/wiki/Home.md)
