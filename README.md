@@ -7,6 +7,7 @@
 [![Release](https://img.shields.io/github/v/release/Buddy-MC/Modscape?label=release&color=5fd08a&labelColor=0b1110)](https://github.com/Buddy-MC/Modscape/releases)
 [![License](https://img.shields.io/github/license/Buddy-MC/Modscape?color=5fd08a&labelColor=0b1110)](LICENSE)
 [![Status](https://img.shields.io/badge/status-Alpha-d6a35c?labelColor=0b1110)](#支持范围)
+[![Stage](https://img.shields.io/badge/stage-early-e07b5f?labelColor=0b1110)](#局限性与已知限制)
 [![Minecraft](https://img.shields.io/badge/Minecraft-1.21.1-5fd08a?labelColor=0b1110)](#支持范围)
 [![NeoForge](https://img.shields.io/badge/NeoForge-21.1-5fd08a?labelColor=0b1110)](#支持范围)
 [![Issues](https://img.shields.io/github/issues/Buddy-MC/Modscape?color=d6a35c&labelColor=0b1110)](https://github.com/Buddy-MC/Modscape/issues)
@@ -27,6 +28,10 @@
 
 > Modscape（模组盛景）是 [Legacy Connector](https://github.com/kylepitcock/Legacy-Connector) 的瘦身分支。
 > 主线是把 **1.20.1 → 1.21.1** 这条兼容管线做扎实；上游已经成熟的 **1.7.10** 与 **1.12.2** 支持完整保留。
+
+> [!WARNING]
+> **极早期项目（Alpha）**：整体结构还不稳定——包与路径、配置键、产物命名、内部 API 都可能调整。
+> 只建议测试与尝鲜，**进世界前务必备份**；已知限制见 [局限性与已知限制](#局限性与已知限制)。
 
 ---
 
@@ -197,6 +202,7 @@ mod 自带的 JEI 15 插件被保留，通用适配层把 JEI 15 的调用翻译
 
 ## 局限性与已知限制
 
+- **极早期、结构不稳定**：目录/路径、配置键、产物命名和内部 API 都可能变化；addon API 尽量保持 PATCH 兼容，但不构成 1.0 承诺。
 - **1.20.1 线是 Alpha**：最近发版均为 Alpha；能加载不等于行为正确，进世界前先备份。
 - **不是所有模组都能跑**：能跑多少取决于词条/映射的覆盖；没测过的新 1.20.1 模组大概率需要补词条。
 - **深度 Mixin 与旧渲染**：目标方法改名或结构变化时，注入会降级或丢弃；可能出现“能加载但表现不对”。
