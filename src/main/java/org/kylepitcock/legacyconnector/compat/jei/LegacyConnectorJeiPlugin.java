@@ -2,6 +2,7 @@ package org.kylepitcock.legacyconnector.compat.jei;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import legacyconnector.v1_7_10.codechicken.nei.recipe.TemplateRecipeHandler;
 import mezz.jei.api.IModPlugin;
 import mezz.jei.api.JeiPlugin;
@@ -196,8 +197,37 @@ public final class LegacyConnectorJeiPlugin implements IModPlugin {
 
     @Override
     public void onRuntimeAvailable(IJeiRuntime runtime) {
+        JeiProbe.install(runtime, () -> recipeCounts(runtime));
         List<net.minecraft.world.item.ItemStack> hidden = NeiBridge.hiddenItems();
         if (!hidden.isEmpty()) runtime.getIngredientManager().removeIngredientsAtRuntime(VanillaTypes.ITEM_STACK, hidden);
+    }
+
+    @Override
+    public void onRuntimeUnavailable() {
+        JeiProbe.clear();
+    }
+
+    /** What JEI shows, by namespace: the recipe id for vanilla/mod holders, else the category type's namespace. */
+    private static Map<String, Integer> recipeCounts(IJeiRuntime runtime) {
+        Map<String, Integer> out = new java.util.TreeMap<>();
+        try {
+            runtime.getRecipeManager().createRecipeCategoryLookup().includeHidden().get().forEach(category -> {
+                try {
+                    RecipeType<?> type = category.getRecipeType();
+                    runtime.getRecipeManager().createRecipeLookup(type).includeHidden().get().forEach(recipe -> {
+                        String namespace = recipe instanceof net.minecraft.world.item.crafting.RecipeHolder<?> holder
+                                ? holder.id().getNamespace()
+                                : type.getUid() == null ? "unknown" : type.getUid().getNamespace();
+                        out.merge(namespace, 1, Integer::sum);
+                    });
+                } catch (RuntimeException | LinkageError ignored) {
+                    // one broken category must not hide the others
+                }
+            });
+        } catch (RuntimeException | LinkageError ignored) {
+            return Map.of();
+        }
+        return out;
     }
 
     private record Category(RecipeType<NeiBridge.Recipe> type, Component title, int height, IDrawable icon,

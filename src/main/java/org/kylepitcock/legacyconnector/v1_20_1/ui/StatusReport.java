@@ -75,15 +75,63 @@ public final class StatusReport {
     public final List<String> softSymbols;
     public final List<String> softMixinSymbols;
     public final List<String> notes;
+    /** Data and resource conversion counts of the jar (null on older reports). */
+    public static final class DataInfo {
+        public final int total;
+        public final java.util.Map<String, Integer> counts;
+
+        private DataInfo(JsonObject o) {
+            total = integer(o, "total");
+            java.util.Map<String, Integer> map = new java.util.TreeMap<>();
+            JsonElement element = o.get("counts");
+            if (element != null && element.isJsonObject()) {
+                JsonObject c = element.getAsJsonObject();
+                for (var e : c.entrySet()) map.put(e.getKey(), integer(c, e.getKey()));
+            }
+            counts = java.util.Collections.unmodifiableMap(map);
+        }
+    }
+
+    /** Where the runtime read this report and what the cached jar looks like. Filled by the index on its worker. */
+    public static final class CacheInfo {
+        public final Path jarPath;
+        public final Path sidecarPath;
+        public final boolean sidecarPresent;
+        public final long size;
+        public final long modified;
+        public final boolean stale;
+        public final String digest;
+        public final String translatedAt;
+        public final String translatorVersion;
+        public final String originalSha256;
+
+        public CacheInfo(Path jarPath, Path sidecarPath, boolean sidecarPresent, long size, long modified, boolean stale,
+                String digest, String translatedAt, String translatorVersion, String originalSha256) {
+            this.jarPath = jarPath;
+            this.sidecarPath = sidecarPath;
+            this.sidecarPresent = sidecarPresent;
+            this.size = size;
+            this.modified = modified;
+            this.stale = stale;
+            this.digest = digest;
+            this.translatedAt = translatedAt;
+            this.translatorVersion = translatorVersion;
+            this.originalSha256 = originalSha256;
+        }
+    }
+
     public final List<ModEntry> mods;
     public final String rawJson;
     public final boolean translated;
     public final boolean unreadable;
     public final MixinInfo mixins;
+    public final DataInfo data;
+    /** Set by {@link StatusReportIndex} before the list is published; null for entries built without a file. */
+    public CacheInfo cache;
 
     private StatusReport(String fileName, String sourceVersion, int classes, int compatRedirects, int virtualFieldRedirects,
             int softLinked, int unresolved, List<String> softSymbols, List<String> softMixinSymbols, List<String> notes,
-            List<ModEntry> mods, String rawJson, boolean translated, boolean unreadable, MixinInfo mixins) {
+            List<ModEntry> mods, String rawJson, boolean translated, boolean unreadable, MixinInfo mixins, DataInfo data) {
         this.fileName = fileName;
         this.sourceVersion = sourceVersion;
         this.classes = classes;
@@ -99,6 +147,7 @@ public final class StatusReport {
         this.translated = translated;
         this.unreadable = unreadable;
         this.mixins = mixins;
+        this.data = data;
     }
 
     /** A jar with a readable report. Returns {@code null} when the JSON is not an object (the caller falls back to a native entry). */
@@ -123,11 +172,13 @@ public final class StatusReport {
         }
         JsonElement mixinElement = root.get("mixins");
         MixinInfo mixins = mixinElement != null && mixinElement.isJsonObject() ? new MixinInfo(mixinElement.getAsJsonObject()) : null;
+        JsonElement dataElement = root.get("data");
+        DataInfo data = dataElement != null && dataElement.isJsonObject() ? new DataInfo(dataElement.getAsJsonObject()) : null;
         return new StatusReport(str(root, "fileName", ""), str(root, "sourceVersion", ""),
                 integer(root, "classes"), integer(root, "compatRedirects"), integer(root, "virtualFieldRedirects"),
                 integer(root, "softLinked"), integer(root, "unresolved"),
                 strings(root, "softSymbols"), strings(root, "softMixinSymbols"), strings(root, "notes"),
-                List.copyOf(mods), rawJson, true, false, mixins);
+                List.copyOf(mods), rawJson, true, false, mixins, data);
     }
 
     /** A mod without a translation report: a native 1.21.1 build, or the layer itself. */
@@ -143,7 +194,7 @@ public final class StatusReport {
         String file = path == null ? "" : path.getFileName().toString();
         return new StatusReport(file, "1.21.1", 0, 0, 0, 0, 0, List.of(), List.of(), List.of(),
                 List.of(new ModEntry(id, name == null || name.isBlank() ? id : name, version, "")),
-                "", false, false, null);
+                "", false, false, null, null);
     }
 
     public String displayName() {

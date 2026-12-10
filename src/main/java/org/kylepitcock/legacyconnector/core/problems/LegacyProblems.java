@@ -193,6 +193,35 @@ public final class LegacyProblems {
         return b == null ? 0 : b.count(kind);
     }
 
+    /** Problems of every kind for the namespace, keyed by {@link Kind#key}; a copy, safe to read on any thread. */
+    public static Map<String, Long> counts(String namespace) {
+        Map<String, Long> out = new TreeMap<>();
+        Bucket b = BUCKETS.get(namespace);
+        if (b == null) return out;
+        for (Kind k : Kind.values()) out.put(k.key, b.count(k));
+        return out;
+    }
+
+    /** The registry census values recorded for the namespace (blocks, blocks_with_model, ...). */
+    public static Map<String, Long> census(String namespace) {
+        Bucket b = BUCKETS.get(namespace);
+        return b == null ? Map.of() : new TreeMap<>(b.census);
+    }
+
+    /** Up to {@code max} recorded subjects of one kind for the namespace, plus an overflow marker. */
+    public static List<String> subjects(String namespace, Kind kind, int max) {
+        Bucket b = BUCKETS.get(namespace);
+        if (b == null) return List.of();
+        List<String> out = new ArrayList<>();
+        for (String subject : new TreeSet<>(b.seen[kind.ordinal()].keySet())) {
+            if (out.size() >= max) return out;
+            out.add(subject);
+        }
+        long more = b.overflow[kind.ordinal()].get();
+        if (more > 0) out.add("(+" + more + " more)");
+        return out;
+    }
+
     public static long total() {
         long t = 0;
         for (Bucket b : BUCKETS.values()) for (Kind k : Kind.values()) t += b.count(k);

@@ -24,6 +24,19 @@ public final class TranslationReport1201 {
     private TranslationReport1201() {
     }
 
+    /** Data and resource conversion counts of one jar, for the status screen's Data tab. */
+    public static final class DataReport {
+        public int total;
+        public java.util.Map<String, Integer> counts = java.util.Map.of();
+
+        public static DataReport from(org.kylepitcock.legacyconnector.loader.resource.DataConverter1201.Stats stats) {
+            DataReport r = new DataReport();
+            r.total = stats.total();
+            r.counts = java.util.Map.copyOf(stats.counts);
+            return r;
+        }
+    }
+
     /**
      * The mixin health of one jar, for the status screen's Mixins tab. Built from {@link Mixin1201.Stats} while the jar is translated;
      * counts are exact, detail lists are capped. Null on {@code Result} for jars translated before this field existed.
@@ -103,6 +116,7 @@ public final class TranslationReport1201 {
         root.add("softSymbols", capped(result.softSymbols, MAX_SYMBOLS));
         root.add("softMixinSymbols", capped(result.softMixinSymbols, MAX_SYMBOLS));
         if (result.mixins != null) root.add("mixins", mixins(result.mixins));
+        if (result.data != null) root.add("data", data(result.data));
         JsonArray notes = new JsonArray();
         for (int i = 0; i < result.notes.size() && i < MAX_NOTES; i++) {
             String note = result.notes.get(i);
@@ -110,6 +124,15 @@ public final class TranslationReport1201 {
         }
         root.add("notes", notes);
         return GSON.toJson(root).getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static JsonObject data(DataReport d) {
+        JsonObject o = new JsonObject();
+        o.addProperty("total", d.total);
+        JsonObject counts = new JsonObject();
+        for (var e : new java.util.TreeMap<>(d.counts).entrySet()) counts.addProperty(e.getKey(), e.getValue());
+        o.add("counts", counts);
+        return o;
     }
 
     private static JsonObject mixins(MixinReport m) {

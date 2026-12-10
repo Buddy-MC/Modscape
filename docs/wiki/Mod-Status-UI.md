@@ -4,11 +4,11 @@ A client-only screen, opened with **M**, that answers "did this mod load, was it
 problem is it?" for a hybrid pack (native 1.21.1 mods + translated 1.20.1 mods). Read-only: it never changes the
 layer or a mod, and it contains no per-mod branch — every row comes from a report or an event. Back to [Home](Home.md).
 
-**Status (2026-12-10): milestone 2 implemented.** M opens the screen (the pause menu has a button too); the list can be
+**Status (2026-12-10): milestone 3 implemented.** M opens the screen (the pause menu has a button too); the list can be
 searched and is filtered by T (translated), N (native) or All, defaulting to translated only; Overview / Problems / Mixins /
-Raw report are built from the loader's per-jar report, with aligned label/value rows and Chinese labels; strings exist in
-`en_us` and `zh_cn`. The report is written inside the translated jar and as `<translated jar>.report.json` beside it (the cache
-pruner keeps the sidecar; the runtime reads it first).
+Data / Registry / JEI / Raw are built from the loader's per-jar report and runtime probes, with aligned label/value rows and
+Chinese labels; strings exist in `en_us` and `zh_cn`. The report is written inside the translated jar and as
+`<translated jar>.report.json` beside it (the cache pruner keeps the sidecar; the runtime reads it first).
 
 Milestone 2 adds the live event ring (`core/status/StatusEvents`, side-neutral so shared producers can feed it on a server
 too) and its producers: soft-linked symbols that run, the degraded-behaviour channel (including mixin injectors that did not
@@ -16,15 +16,25 @@ apply), the runtime problem collector, the layer's own mixin audit at the title 
 detector. The Problems tab shows per-mod and layer-wide events; the Mixins tab shows the structured mixin report (selectors,
 `@At` points, relocated hooks, dropped targets/classes) plus live events. The loader report gained a `mixins` object. A key
 conflict offers "Rebind to Alt+key", which moves only the layer's binding and persists `ui.statusKey`/`ui.statusKeyModifier`;
-`/legacyconnector status [mod]` opens the screen (optionally filtered to a mod); F5 re-reads the reports. Milestone 3
-(Registrations, JEI, assets, cache/stale tabs, copy/export) and milestone 4 (polish) are not implemented yet.
+`/legacyconnector status [mod]` opens the screen (optionally filtered to a mod); F5 re-reads the reports.
+
+Milestone 3 adds content health: the loader report gained a structured `data` object (converted recipe/loot/tag/model counts);
+the **Data** tab shows it plus the runtime missing-texture/model and dropped-recipe counts from `LegacyProblems`; the
+**Registry** tab shows block/item/entity-type/block-entity-type counts for the mod's namespaces from `RegistryProbe` (one
+off-thread count, cached); the **JEI** tab shows the recipes JEI displays per namespace through `compat/jei/JeiProbe` (installed
+by the layer's JEI plugin, side-neutral so the screen loads without JEI); the Overview tab shows the cache file, size, digest,
+translation time/version and a stale warning (`StatusReportIndex` reads the sidecar and the provenance on its worker). Ctrl+C
+copies the selected mod's raw report JSON. Milestone 4 (polish) is not implemented yet.
 
 Verified 2026-12-10 in a real client (the `run-screenshots` control session, 5 translated + 10 native mods): the screen opens,
 the Mixins tab reads the new structured report, live events show the mixin audit and the degraded-mixin events, and
-`/legacyconnector status <mod>` opens the screen with the filter set. The list dot is the **load status** only; a name followed
-by `!` means the jar loaded but some features are degraded, and the Overview tab states "Load status" and "Feature health"
-separately. Not exercised: the Alt+key rebind button (the acceptance pack has no key conflict), F5 refresh, and a mod whose
-load actually failed.
+`/legacyconnector status <mod>` opens the screen with the filter set. Data shows 699 converted files for Bakeries; Registry shows
+129 blocks / 223 items / 1 entity type / 25 block entity types; JEI shows 6798 recipes with the per-namespace split (Bakeries
+203, Kaleidoscope Cookery 631, vanilla 5425, ...); the cache section shows the path, 1.37 MB, digest, translation time and
+version; copying produced the 3514-character raw JSON on the clipboard. The list dot is the **load status** only; a name
+followed by `!` means the jar loaded but some features are degraded, and the Overview tab states "Load status" and "Feature
+health" separately. Not exercised: the Alt+key rebind button (the acceptance pack has no key conflict), F5 refresh, the Ctrl+C
+key binding itself (the copy method was called directly), and a mod whose load actually failed.
 
 ## 1. Goals and non-goals
 
@@ -92,9 +102,11 @@ Non-goals:
     sighting; selectable detail with the exact symbol/target and a copy button.
   - **Mixins**: classes, selectors (exact/re-signed/remapped/relocated/dropped/unproven), `@At` results, relocated R
     hooks and their runtime hook type, live "not applied" injections.
-  - **Data & assets**: data/resource conversion counts, late recipe files, lost asset references vs. assets the mod
-    itself lacks, missing textures/models from the model-bake scan, recipe/tag parse errors.
-  - **Registrations**: namespace-scoped lists of blocks/items/entity types/block entity types, copyable ids.
+  - **Data**: data/resource conversion counts from the report, plus the runtime missing textures/models and dropped
+    recipes recorded by `LegacyProblems` (with sample subjects).
+  - **Registry**: block/item/entity-type/block-entity-type counts per namespace (`RegistryProbe`).
+  - **JEI**: whether JEI is installed and running, and the recipes it shows per namespace (`JeiProbe`).
+  - **Cache** (in Overview): the translated file, size, digest, translation time/version and a stale warning.
   - **Raw JSON**: the mod's report section, for pasting into an issue.
 - Footer hints: Esc close, F5 rebuild the snapshot, Ctrl+C copy the selected text, `/` focus the search.
 - Screen pauses single-player (default `isPauseScreen`); multiplayer does not pause. All strings in
@@ -121,7 +133,7 @@ jar. Native mods get only `ModList` metadata. Bounded: all counts exact, detail 
     "softLinks": {"classes": [], "methods": ["…"], "fields": ["…"], "sites": 3},
     "mixins": {"classes": 9, "exact": 9, "repaired": 0, "remapped": 0, "relocated": 1,
                 "dropped": 1, "unproven": 0, "notes": ["…"], "hooks": ["…"]},
-    "data": {"recipe": 342, "model_loader": 10, "…": 0},
+    "data": {"total": 699, "counts": {"recipe_result": 120, "plural_dir": 388, "model_loader": 10, "…": 0}},
     "assets": {"lost": 25, "missingInMod": 58},
     "accessTransformer": 3,
     "notes": ["…"]
@@ -161,13 +173,15 @@ for example "soft-linked symbol executed: this feature fails" or "the mod's own 
 
 ## 6. Registries, JEI, cache
 
-- **Registrations**: on first open, a worker counts `BuiltInRegistries` block/item/entity type/block entity type
-  entries by namespace; the screen shows a loading row and swaps in the snapshot on the client thread. No per-frame
-  iteration.
-- **JEI**: only if JEI is loaded (soft check by mod id and a guarded class load): show the layer's JEI bridge/plugin
-  status and recipe counts per namespace once a world is open; otherwise "enter a world to count recipes".
-- **Cache**: translated jar path, digest, cache hit, and a stale warning when the served file's digest does not match
-  the cache entry (the known "old translation survived a cache delete" trap).
+- **Registrations** (`RegistryProbe`): on first open, a worker counts `BuiltInRegistries` block/item/entity type/block
+  entity type entries by namespace; the screen shows a loading row and swaps in the snapshot on the client thread. No
+  per-frame iteration; F5 recounts.
+- **JEI** (`compat/jei/JeiProbe`): only if JEI is loaded (soft check by mod id): the layer's JEI plugin installs the runtime
+  and a counter; the screen shows the recipes JEI displays per namespace once a world is open, otherwise "enter a world".
+  `JeiProbe` imports no JEI type, so the screen loads without JEI.
+- **Cache** (`StatusReportIndex`): the translated jar path, size, digest (first 16 hex), translation time and translator
+  version from the provenance, plus a stale warning when the sidecar report is older than the jar (the known "old
+  translation survived a cache delete" trap).
 
 ## 7. Failure classification
 
@@ -195,9 +209,14 @@ No problem text may contain a mod-specific workaround.
   - `ui/StatusUi` — key mapping (from `ui.statusKey`/`ui.statusKeyModifier`), pause-screen button,
     `/legacyconnector status [mod]`, the conflict scan and the Alt+key rebind. UI classes must never load on a dedicated
     server.
-  - `ui/RegistryProbe` — namespace counts, cached once (milestone 3).
+  - `ui/RegistryProbe` — per-namespace block/item/entity-type/block-entity-type counts on a worker, cached once.
+  - `ui/StatusReportIndex` — reads each sidecar/provenance on its worker and attaches the cache facts (path, size, digest,
+    translation time, stale flag) to the report.
+  - `compat/jei/JeiProbe` — side-neutral hand-off from the JEI plugin to the screen (runtime present, per-namespace recipe
+    counts computed once); it imports no JEI type, so the screen loads on a pack without JEI.
 - Loader: `transform/TranslationReport1201` (serializes the stats already collected in `Forge1201Transformer`, including
-  `Mixin1201.Stats` as the `mixins` object) writing `META-INF/legacyconnector/report.json`.
+  `Mixin1201.Stats` as the `mixins` object and `DataConverter1201.Stats` as the `data` object) writing
+  `META-INF/legacyconnector/report.json`.
 - No new mixins: pause-screen button via `ScreenEvent.Init.Post`, key via `RegisterKeyMappingsEvent`, command via
   `RegisterClientCommandsEvent`.
 - Threading: report parsing and registry counting off the render thread; the screen renders immutable snapshots and
@@ -216,7 +235,11 @@ No problem text may contain a mod-specific workaround.
   separately; key-conflict banner and "Rebind to Alt+key"; `/legacyconnector status [mod]`; F5 refresh. *Acceptance:* with the
   hybrid pack, the Mixins tab shows the per-jar selectors and live injector events; a failing jar is red in the list while a
   degraded one is green with `!`; the command opens the filtered screen; no crash without legacy mods.
-- **M3 — content health.** Registrations, JEI, assets, cache/stale tabs; filters; copy/export; search improvements.
+- **M3 — content health (done 2026-12-10).** Data tab (`data` report object + runtime `LegacyProblems`), Registry tab
+  (`RegistryProbe`, off-thread), JEI tab (`JeiProbe`), cache/stale section in Overview, Ctrl+C copy of the raw report.
+  *Acceptance:* with the hybrid pack, a translated mod shows its converted-file counts, registry counts, JEI recipe counts,
+  the cache digest/stale state, and copies its raw JSON; no JEI on the pack opens the tab with an explanation instead of a
+  crash.
 - **M4 — polish.** Bilingual strings, layout/scale review, screenshots, wiki/tests; a `runClient` scenario that
   opens the screen and asserts the problem counts for the acceptance pack.
 

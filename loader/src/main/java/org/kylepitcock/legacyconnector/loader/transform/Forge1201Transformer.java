@@ -1123,6 +1123,7 @@ public final class Forge1201Transformer {
         // the data and resource packs: 1.21 folder names, recipe/loot/advancement/tag/model formats, forge: ids, pack.mcmeta (DataConverter1201)
         DataConverter1201.Stats dataStats = new DataConverter1201.Stats();
         outResources = new LinkedHashMap<>(DataConverter1201.convertAll(outResources, dataStats, true));
+        result.data = TranslationReport1201.DataReport.from(dataStats);
         if (dataStats.total() > 0) result.notes.add("Data and resources converted to the 1.21.1 formats: " + dataStats);
         int[] shaderFiles = {0};
         outResources = new LinkedHashMap<>(Shaders1201.convertAll(outResources, shaderFiles));

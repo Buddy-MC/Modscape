@@ -51,6 +51,10 @@ public final class LegacyStatusScreen extends Screen {
     private int detailMax;
     private List<StatusEvents.Event> events = List.of();
     private final Map<String, Integer> liveSeverityByMod = new HashMap<>();
+    private CompletableFuture<Map<String, RegistryProbe.Counts>> registry = RegistryProbe.snapshot();
+    private Map<String, RegistryProbe.Counts> registryCounts;
+    private Throwable registryError;
+    private long copiedUntil;
 
     public LegacyStatusScreen() {
         this(null);
@@ -86,6 +90,10 @@ public final class LegacyStatusScreen extends Screen {
 
     private void refresh() {
         if (loading) return;
+        registryCounts = null;
+        registryError = null;
+        registry = RegistryProbe.reload();
+        watchRegistry(registry);
         load(true);
     }
 
@@ -101,7 +109,15 @@ public final class LegacyStatusScreen extends Screen {
             typeFilter = 2;
             search.setValue(initialMod);
         }
+        watchRegistry(registry);
         applyFilter();
+    }
+
+    private void watchRegistry(CompletableFuture<Map<String, RegistryProbe.Counts>> future) {
+        future.whenComplete((counts, error) -> Minecraft.getInstance().execute(() -> {
+            registryCounts = counts;
+            registryError = error;
+        }));
     }
 
     private void applyFilter() {
@@ -193,6 +209,9 @@ public final class LegacyStatusScreen extends Screen {
                 Component.translatable("legacyconnector.status.tab.overview").getString(),
                 Component.translatable("legacyconnector.status.tab.problems").getString(),
                 Component.translatable("legacyconnector.status.tab.mixins").getString(),
+                Component.translatable("legacyconnector.status.tab.data").getString(),
+                Component.translatable("legacyconnector.status.tab.registry").getString(),
+                Component.translatable("legacyconnector.status.tab.jei").getString(),
                 Component.translatable("legacyconnector.status.tab.raw").getString()};
     }
 
@@ -259,6 +278,7 @@ public final class LegacyStatusScreen extends Screen {
 
         String footer = Component.translatable("legacyconnector.status.footer").getString();
         if (!events.isEmpty()) footer += Component.translatable("legacyconnector.status.footer.events", events.size()).getString();
+        if (System.currentTimeMillis() < copiedUntil) footer += " · " + Component.translatable("legacyconnector.status.copied").getString();
         graphics.drawString(font, footer, 16, height - 13, GRAY, false);
         for (net.minecraft.client.gui.components.Renderable renderable : renderables) {
             renderable.render(graphics, mouseX, mouseY, partialTick);
@@ -334,7 +354,7 @@ public final class LegacyStatusScreen extends Screen {
         int x = detailX();
         for (int i = 0; i < labels.length; i++) {
             starts[i] = x;
-            x += font.width(labels[i]) + 22;
+            x += font.width(labels[i]) + 14;
         }
         return starts;
     }
@@ -393,6 +413,9 @@ public final class LegacyStatusScreen extends Screen {
             case 0 -> overview(report, lines);
             case 1 -> problems(report, lines);
             case 2 -> mixins(report, lines);
+            case 3 -> data(report, lines);
+            case 4 -> registry(report, lines);
+            case 5 -> jei(report, lines);
             default -> raw(report, lines);
         }
         return lines;
@@ -470,6 +493,7 @@ public final class LegacyStatusScreen extends Screen {
                 report.softLinked > 0 ? AMBER : GREEN);
         row(lines, t("legacyconnector.status.overview.unresolved"), String.valueOf(report.unresolved),
                 report.unresolved > 0 ? RED : GREEN);
+        cache(report, lines);
         if (report.mods.size() > 1) {
             section(lines, t("legacyconnector.status.overview.mods"));
             for (StatusReport.ModEntry mod : report.mods) bullet(lines, mod.id() + "  " + mod.name() + "  " + mod.version(), GRAY);
@@ -646,6 +670,151 @@ public final class LegacyStatusScreen extends Screen {
         return out;
     }
 
+    private String bytes(long size) {
+        if (size <= 0) return "?";
+        if (size < 1024) return size + " B";
+        if (size < 1024 * 1024) return String.format(Locale.ROOT, "%.1f KB", size / 1024.0);
+        return String.format(Locale.ROOT, "%.1f MB", size / (1024.0 * 1024.0));
+    }
+
+    private void cache(StatusReport report, List<Line> lines) {
+        StatusReport.CacheInfo c = report.cache;
+        if (c == null) return;
+        section(lines, t("legacyconnector.status.overview.cache"));
+        row(lines, t("legacyconnector.status.cache.file"), c.jarPath.toString(), TEXT);
+        row(lines, t("legacyconnector.status.cache.size"), bytes(c.size), TEXT);
+        if (c.sidecarPresent) {
+            row(lines, t("legacyconnector.status.cache.digest"), c.digest == null ? "?" : c.digest, TEXT);
+            if (c.translatedAt != null) row(lines, t("legacyconnector.status.cache.translated_at"), c.translatedAt, TEXT);
+            if (c.translatorVersion != null) row(lines, t("legacyconnector.status.cache.translator"), c.translatorVersion, TEXT);
+            if (c.stale) text(lines, t("legacyconnector.status.cache.stale"), RED);
+        } else {
+            text(lines, report.translated ? t("legacyconnector.status.cache.no_sidecar") : t("legacyconnector.status.cache.native"), GRAY);
+        }
+    }
+
+    private void data(StatusReport report, List<Line> lines) {
+        if (!report.translated) {
+            text(lines, t("legacyconnector.status.data.native_hint"), GRAY);
+            return;
+        }
+        section(lines, t("legacyconnector.status.data.title"));
+        text(lines, t("legacyconnector.status.data.hint"), GRAY);
+        if (report.data == null) {
+            text(lines, t("legacyconnector.status.data.no_section"), GRAY);
+        } else {
+            row(lines, t("legacyconnector.status.data.total"), String.valueOf(report.data.total), TEXT);
+            for (var e : report.data.counts.entrySet()) {
+                row(lines, e.getKey(), String.valueOf(e.getValue()), TEXT);
+            }
+        }
+        section(lines, t("legacyconnector.status.data.runtime_title"));
+        text(lines, t("legacyconnector.status.data.runtime_hint"), GRAY);
+        boolean any = false;
+        for (String id : report.ids()) {
+            java.util.Map<String, Long> counts = org.kylepitcock.legacyconnector.core.problems.LegacyProblems.counts(id);
+            long total = 0;
+            for (long value : counts.values()) total += value;
+            if (total == 0) continue;
+            any = true;
+            text(lines, id + ":", WHITE);
+            for (var e : counts.entrySet()) {
+                if (e.getValue() == null || e.getValue() == 0) continue;
+                row(lines, e.getKey(), String.valueOf(e.getValue()), AMBER);
+                var kind = kind(e.getKey());
+                if (kind != null) {
+                    for (String subject : org.kylepitcock.legacyconnector.core.problems.LegacyProblems.subjects(id, kind, 4)) {
+                        bullet(lines, subject, GRAY);
+                    }
+                }
+            }
+        }
+        if (!any) text(lines, t("legacyconnector.status.data.runtime_none"), GRAY);
+    }
+
+    private static org.kylepitcock.legacyconnector.core.problems.LegacyProblems.Kind kind(String key) {
+        for (var k : org.kylepitcock.legacyconnector.core.problems.LegacyProblems.Kind.values()) {
+            if (k.key.equals(key)) return k;
+        }
+        return null;
+    }
+
+    private void registry(StatusReport report, List<Line> lines) {
+        section(lines, t("legacyconnector.status.registry.title"));
+        text(lines, t("legacyconnector.status.registry.hint"), GRAY);
+        if (registryError != null) {
+            text(lines, t("legacyconnector.status.registry.failed") + ": " + registryError, RED);
+            return;
+        }
+        if (registryCounts == null) {
+            text(lines, t("legacyconnector.status.registry.counting"), GRAY);
+            return;
+        }
+        boolean any = false;
+        for (String id : report.ids()) {
+            RegistryProbe.Counts c = registryCounts.get(id);
+            if (c == null) continue;
+            any = true;
+            text(lines, id + ":", WHITE);
+            row(lines, t("legacyconnector.status.registry.blocks"), String.valueOf(c.blocks()), TEXT);
+            row(lines, t("legacyconnector.status.registry.items"), String.valueOf(c.items()), TEXT);
+            row(lines, t("legacyconnector.status.registry.entities"), String.valueOf(c.entities()), TEXT);
+            row(lines, t("legacyconnector.status.registry.block_entities"), String.valueOf(c.blockEntities()), TEXT);
+            row(lines, t("legacyconnector.status.registry.total"), String.valueOf(c.total()), TEXT);
+        }
+        if (!any) text(lines, t("legacyconnector.status.registry.none"), GRAY);
+    }
+
+    private void jei(StatusReport report, List<Line> lines) {
+        section(lines, t("legacyconnector.status.jei.title"));
+        if (!jeiInstalled()) {
+            text(lines, t("legacyconnector.status.jei.missing"), GRAY);
+            return;
+        }
+        if (!org.kylepitcock.legacyconnector.compat.jei.JeiProbe.present()) {
+            text(lines, t("legacyconnector.status.jei.not_ready"), GRAY);
+            return;
+        }
+        text(lines, t("legacyconnector.status.jei.hint"), GRAY);
+        java.util.Map<String, Integer> counts = org.kylepitcock.legacyconnector.compat.jei.JeiProbe.counts();
+        if (counts.isEmpty()) {
+            text(lines, t("legacyconnector.status.jei.empty"), GRAY);
+            return;
+        }
+        int total = 0;
+        for (int value : counts.values()) total += value;
+        row(lines, t("legacyconnector.status.jei.total"), String.valueOf(total), TEXT);
+        int shown = 0;
+        for (var e : counts.entrySet()) {
+            if (shown++ >= 40) {
+                text(lines, t("legacyconnector.status.problems.more", counts.size() - 40), GRAY);
+                break;
+            }
+            row(lines, e.getKey(), String.valueOf(e.getValue()), report.ids().contains(e.getKey()) ? TEXT : GRAY);
+        }
+    }
+
+    private static boolean jeiInstalled() {
+        try {
+            var list = net.neoforged.fml.ModList.get();
+            return list != null && list.getModContainerById("jei").isPresent();
+        } catch (RuntimeException | LinkageError e) {
+            return false;
+        }
+    }
+
+    private void copySelected() {
+        StatusReport report = current();
+        if (report == null) return;
+        String text = report.translated && !report.rawJson.isEmpty()
+                ? report.rawJson : report.displayName() + " (" + report.modId() + ") " + report.version();
+        try {
+            Minecraft.getInstance().keyboardHandler.setClipboard(text);
+            copiedUntil = System.currentTimeMillis() + 2000;
+        } catch (RuntimeException ignored) {
+        }
+    }
+
     private void raw(StatusReport report, List<Line> lines) {
         if (!report.translated || report.rawJson.isEmpty()) {
             text(lines, t("legacyconnector.status.raw.empty"), GRAY);
@@ -763,6 +932,10 @@ public final class LegacyStatusScreen extends Screen {
         }
         if (keyCode == GLFW.GLFW_KEY_F5) {
             refresh();
+            return true;
+        }
+        if (keyCode == GLFW.GLFW_KEY_C && hasControlDown()) {
+            copySelected();
             return true;
         }
         return super.keyPressed(keyCode, scanCode, modifiers);

@@ -175,6 +175,8 @@ public final class LegacyJarTransformer {
         public final List<String> softMixinSymbols = new ArrayList<>();
         /** 1.20.1: structured mixin translation health for the status screen (null when the jar has no transformer for it). */
         public TranslationReport1201.MixinReport mixins;
+        /** 1.20.1: data and resource conversion counts for the status screen. */
+        public TranslationReport1201.DataReport data;
     }
 
     /** Raw contents of a legacy jar. */
