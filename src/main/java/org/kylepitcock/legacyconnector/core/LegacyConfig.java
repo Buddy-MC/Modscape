@@ -175,6 +175,12 @@ public final class LegacyConfig {
             perf.packSpill = true
             # A legacy mod texture location remembers the modern one it binds (no new location per bind and frame).
             perf.cacheTextureLocations = true
+
+            # In-game status screen (M). The key is a GLFW key name as stored in options.txt (key.keyboard.m, key.keyboard.f8, ...);
+            # the modifier is none, alt, shift or ctrl. The screen never changes another mod's binding: if the key is taken it offers
+            # to move only its own binding to Alt+<key>.
+            ui.statusKey = key.keyboard.m
+            ui.statusKeyModifier = none
             """;
     private static Properties values;
     private static volatile long modAliasRevision;

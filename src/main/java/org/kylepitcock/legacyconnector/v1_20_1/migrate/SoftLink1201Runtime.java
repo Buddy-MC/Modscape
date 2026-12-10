@@ -30,6 +30,8 @@ public final class SoftLink1201Runtime {
      */
     public static void note(String symbol) {
         if (SEEN.add(symbol)) {
+            event(org.kylepitcock.legacyconnector.core.status.StatusEvents.Severity.WARN, "softlink_ignored",
+                    "Soft-linked symbol ignored (the call has no effect)", symbol);
             int n = LOGGED.incrementAndGet();
             if (n <= MAX_LOGGED) LOG.warn("Soft-linked symbol ignored (first time, no effect): {}{}", symbol.replace('/', '.'),
                     n == MAX_LOGGED ? " (further symbols are no longer logged)" : "");
@@ -40,11 +42,21 @@ public final class SoftLink1201Runtime {
         UnsupportedOperationException e = new UnsupportedOperationException("Legacy Connector: " + symbol.replace('/', '.')
                 + " does not exist in Minecraft 1.21.1 / NeoForge (the mod was built for 1.20.1); the feature that needs it is unavailable");
         if (SEEN.add(symbol)) {
+            event(org.kylepitcock.legacyconnector.core.status.StatusEvents.Severity.ERROR, "softlink_executed",
+                    "Soft-linked symbol executed: the feature that needs it fails", symbol);
             int n = LOGGED.incrementAndGet();
             if (n <= MAX_LOGGED) LOG.warn("Soft-linked symbol executed (first time): {}{}", symbol.replace('/', '.'),
                     n == MAX_LOGGED ? " (further symbols are no longer logged)" : "");
         }
         return e;
+    }
+
+    private static void event(org.kylepitcock.legacyconnector.core.status.StatusEvents.Severity severity, String code,
+            String summary, String symbol) {
+        org.kylepitcock.legacyconnector.core.status.StatusEvents.record(severity,
+                org.kylepitcock.legacyconnector.core.status.StatusEvents.CATEGORY_LAYER_RUNTIME,
+                org.kylepitcock.legacyconnector.core.status.StatusEvents.LAYER, code, summary,
+                symbol.replace('/', '.') + " does not exist in Minecraft 1.21.1 / NeoForge; the mod was built for 1.20.1", symbol);
     }
 
     /** Number of distinct stubbed symbols executed so far. */

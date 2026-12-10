@@ -158,7 +158,12 @@ public final class LegacyProblems {
             b.overflow[kind.ordinal()].incrementAndGet();
             return;
         }
-        map.putIfAbsent(subject, clean(detail));
+        if (map.putIfAbsent(subject, clean(detail)) == null) {
+            org.kylepitcock.legacyconnector.core.status.StatusEvents.record(
+                    org.kylepitcock.legacyconnector.core.status.StatusEvents.Severity.WARN,
+                    org.kylepitcock.legacyconnector.core.status.StatusEvents.CATEGORY_MOD_RESOURCES,
+                    namespace, "problem:" + kind.key, kind.label, subject + ": " + clean(detail), subject);
+        }
     }
 
     /** Records a problem of the content with this registry id; the namespace is the mod. */

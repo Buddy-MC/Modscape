@@ -1,20 +1,25 @@
 package org.kylepitcock.legacyconnector.v1_20_1.ui;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
+import org.kylepitcock.legacyconnector.core.status.StatusEvents;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * The mod status screen (M): a list of loaded mods on the left and Overview / Problems / Raw report for the selected mod on the right.
- * Static milestone 1: everything comes from the loader's per-jar report; runtime events, registries, JEI and assets follow later.
- * The screen never edits anything and contains no per-mod branch.
+ * The mod status screen (M): a list of loaded mods on the left and Overview / Problems / Mixins / Raw report on the right.
+ * Everything comes from the loader's per-jar report plus the live {@link StatusEvents} ring; the screen never edits a mod, contains no
+ * per-mod branch, and reads its data off the render thread (a refresh is F5 or the command). Milestone 2: Mixins tab, live events, key
+ * conflict banner with "Rebind to Alt+key", and the {@code /legacyconnector status [mod]} entry point.
  */
 public final class LegacyStatusScreen extends Screen {
     private static final int ROW = 22;
@@ -30,10 +35,13 @@ public final class LegacyStatusScreen extends Screen {
 
     private final List<StatusReport> reports = new ArrayList<>();
     private final List<StatusReport> filtered = new ArrayList<>();
+    private final String initialMod;
     private EditBox search;
     private boolean loading = true;
     private String loadError;
     private String conflict;
+    private boolean reboundNotice;
+    private boolean preselected;
     private int selected;
     private int tab;
     /** 0 = translated only (default), 1 = native only, 2 = all. */
@@ -41,19 +49,44 @@ public final class LegacyStatusScreen extends Screen {
     private double listScroll;
     private double detailScroll;
     private int detailMax;
+    private List<StatusEvents.Event> events = List.of();
+    private final Map<String, Integer> liveSeverityByMod = new HashMap<>();
 
     public LegacyStatusScreen() {
+        this(null);
+    }
+
+    /** @param initialMod a mod id or name to filter to (the command's optional argument), or null for the usual list. */
+    public LegacyStatusScreen(String initialMod) {
         super(Component.translatable("legacyconnector.status.title"));
-        StatusReportIndex.loadAsync().whenComplete((list, error) -> Minecraft.getInstance().execute(() -> {
-            loading = false;
-            if (error != null) {
-                loadError = error.getClass().getSimpleName() + ": " + String.valueOf(error.getMessage());
-            } else {
-                reports.addAll(list);
-                applyFilter();
-            }
-            if (search != null) search.setFocused(false);
-        }));
+        this.initialMod = initialMod;
+        load(false);
+    }
+
+    private void load(boolean reload) {
+        loading = true;
+        CompletableFuture<List<StatusReport>> future = reload ? StatusReportIndex.reloadAsync() : StatusReportIndex.loadAsync();
+        future.whenComplete((list, error) -> Minecraft.getInstance().execute(() -> install(list, error)));
+    }
+
+    private void install(List<StatusReport> list, Throwable error) {
+        loading = false;
+        loadError = error == null ? null : error.getClass().getSimpleName() + ": " + String.valueOf(error.getMessage());
+        reports.clear();
+        if (error == null && list != null) reports.addAll(list);
+        if (initialMod != null && !preselected) {
+            preselected = true;
+            typeFilter = 2;
+            if (search != null) search.setValue(initialMod);
+            selected = 0;
+        }
+        applyFilter();
+        if (search != null) search.setFocused(false);
+    }
+
+    private void refresh() {
+        if (loading) return;
+        load(true);
     }
 
     @Override
@@ -64,6 +97,10 @@ public final class LegacyStatusScreen extends Screen {
         search.setResponder(value -> applyFilter());
         addRenderableWidget(search);
         conflict = StatusUi.keyConflict();
+        if (initialMod != null) {
+            typeFilter = 2;
+            search.setValue(initialMod);
+        }
         applyFilter();
     }
 
@@ -92,6 +129,7 @@ public final class LegacyStatusScreen extends Screen {
     private int headerBottom() {
         int y = 40;
         if (conflict != null) y += 20;
+        if (reboundNotice) y += 16;
         if (loadError != null) y += 18;
         return y;
     }
@@ -150,22 +188,58 @@ public final class LegacyStatusScreen extends Screen {
         return height - 18;
     }
 
+    private String[] tabLabels() {
+        return new String[] {
+                Component.translatable("legacyconnector.status.tab.overview").getString(),
+                Component.translatable("legacyconnector.status.tab.problems").getString(),
+                Component.translatable("legacyconnector.status.tab.mixins").getString(),
+                Component.translatable("legacyconnector.status.tab.raw").getString()};
+    }
+
+    /** The "Rebind to Alt+key" hit box next to the conflict line, or null when there is nothing to offer. */
+    private int[] rebindRect() {
+        if (conflict == null || StatusUi.rebound()) return null;
+        String text = Component.translatable("legacyconnector.status.keyconflict", conflict).getString();
+        int x = 16 + font.width(text) + 12;
+        int w = font.width(Component.translatable("legacyconnector.status.keyconflict.rebind").getString()) + 12;
+        return new int[] {x, 41, w, 15};
+    }
+
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        events = StatusEvents.snapshot();
+        liveSeverityByMod.clear();
+        for (StatusEvents.Event event : events) {
+            if (!event.isLayerWide()) liveSeverityByMod.merge(event.mod, event.severity.rank, Math::max);
+        }
         // Screen.render() would blur the world AFTER our content when called at the end; draw the background (and its blur) first.
         super.renderBackground(graphics, mouseX, mouseY, partialTick);
         graphics.fill(0, 0, width, height, 0xF20A0F15);
         graphics.drawString(font, title.getString(), 16, 12, WHITE, false);
-        graphics.drawString(font, loading ? "…" : Component.translatable("legacyconnector.status.header",
-                net.minecraft.SharedConstants.getCurrentVersion().getName(), filtered.size(), reports.size()).getString(),
-                16, 26, GRAY, false);
+        String header = loading ? "…" : Component.translatable("legacyconnector.status.header",
+                net.minecraft.SharedConstants.getCurrentVersion().getName(), filtered.size(), reports.size()).getString();
+        graphics.drawString(font, header, 16, 26, GRAY, false);
+        int bannerY = 44;
         if (conflict != null) {
             graphics.drawString(font, Component.translatable("legacyconnector.status.keyconflict", conflict).getString(),
-                    16, 44, AMBER, false);
+                    16, bannerY - 2, AMBER, false);
+            int[] rect = rebindRect();
+            if (rect != null) {
+                boolean hovered = mouseX >= rect[0] && mouseX <= rect[0] + rect[2] && mouseY >= rect[1] && mouseY <= rect[1] + rect[3];
+                graphics.fill(rect[0], rect[1], rect[0] + rect[2], rect[1] + rect[3], hovered ? 0xAA3B82F6 : 0x553B82F6);
+                graphics.drawString(font, Component.translatable("legacyconnector.status.keyconflict.rebind").getString(),
+                        rect[0] + 6, rect[1] + 4, WHITE, false);
+            }
+            bannerY += 20;
+        }
+        if (reboundNotice) {
+            graphics.drawString(font, Component.translatable("legacyconnector.status.keyconflict.rebound",
+                    StatusUi.currentBinding()).getString(), 16, bannerY - 2, GREEN, false);
+            bannerY += 16;
         }
         if (loadError != null) {
             graphics.drawString(font, Component.translatable("legacyconnector.status.problems.readerror") + ": " + loadError,
-                    16, 44 + (conflict != null ? 18 : 0), RED, false);
+                    16, bannerY - 2, RED, false);
         }
 
         renderChips(graphics, mouseX, mouseY);
@@ -183,8 +257,9 @@ public final class LegacyStatusScreen extends Screen {
             renderContent(graphics);
         }
 
-        graphics.drawString(font, Component.translatable("legacyconnector.status.footer").getString(),
-                16, height - 13, GRAY, false);
+        String footer = Component.translatable("legacyconnector.status.footer").getString();
+        if (!events.isEmpty()) footer += Component.translatable("legacyconnector.status.footer.events", events.size()).getString();
+        graphics.drawString(font, footer, 16, height - 13, GRAY, false);
         for (net.minecraft.client.gui.components.Renderable renderable : renderables) {
             renderable.render(graphics, mouseX, mouseY, partialTick);
         }
@@ -209,6 +284,16 @@ public final class LegacyStatusScreen extends Screen {
         }
     }
 
+    /** Feature health including live runtime events; separate from {@link StatusReport#loadStatus()}, which the list dot shows. */
+    private int featureSeverity(StatusReport report) {
+        int worst = report.featureSeverity();
+        for (String id : report.ids()) {
+            Integer rank = liveSeverityByMod.get(id);
+            if (rank != null) worst = Math.max(worst, rank >= 2 ? 2 : 1);
+        }
+        return worst;
+    }
+
     private void renderList(GuiGraphics graphics, int mouseX, int mouseY) {
         int x = listX();
         int w = listWidth();
@@ -221,11 +306,15 @@ public final class LegacyStatusScreen extends Screen {
             boolean hovered = mouseX >= x && mouseX <= x + w && mouseY >= y && mouseY <= y + ROW - 2;
             if (selectedRow) graphics.fill(x, y, x + w, y + ROW - 2, 0x553B82F6);
             else if (hovered) graphics.fill(x, y, x + w, y + ROW - 2, 0x22FFFFFF);
-            int dot = report.severity() == 2 ? RED : report.severity() == 1 ? AMBER : GREEN;
+            // The dot is the load status only; feature health is the separate "!" mark (and the tabs explain it).
+            int dot = report.loadStatus() == 2 ? RED : GREEN;
             graphics.fill(x + 6, y + 8, x + 10, y + 12, dot);
             String label = report.displayName() + "  " + report.modId();
-            String text = font.plainSubstrByWidth(label, w - 34);
+            String text = font.plainSubstrByWidth(label, w - 44);
             graphics.drawString(font, text, x + 15, y + 7, selectedRow ? WHITE : TEXT, false);
+            if (featureSeverity(report) > 0) {
+                graphics.drawString(font, "!", x + w - 26, y + 7, AMBER, false);
+            }
             graphics.drawString(font, report.translated ? "T" : "N", x + w - 12, y + 7,
                     report.translated ? BLUE : GRAY, false);
         }
@@ -240,9 +329,7 @@ public final class LegacyStatusScreen extends Screen {
     }
 
     private int[] tabStarts() {
-        String[] labels = {Component.translatable("legacyconnector.status.tab.overview").getString(),
-                Component.translatable("legacyconnector.status.tab.problems").getString(),
-                Component.translatable("legacyconnector.status.tab.raw").getString()};
+        String[] labels = tabLabels();
         int[] starts = new int[labels.length];
         int x = detailX();
         for (int i = 0; i < labels.length; i++) {
@@ -253,9 +340,7 @@ public final class LegacyStatusScreen extends Screen {
     }
 
     private void renderTabs(GuiGraphics graphics, int mouseX, int mouseY) {
-        String[] labels = {Component.translatable("legacyconnector.status.tab.overview").getString(),
-                Component.translatable("legacyconnector.status.tab.problems").getString(),
-                Component.translatable("legacyconnector.status.tab.raw").getString()};
+        String[] labels = tabLabels();
         int[] starts = tabStarts();
         for (int i = 0; i < labels.length; i++) {
             boolean active = i == tab;
@@ -287,7 +372,7 @@ public final class LegacyStatusScreen extends Screen {
             } else {
                 if (!line.label().isEmpty()) {
                     graphics.fill(detailX() - 4, y - 2, detailX() + detailWidth(), y + LINE - 2, 0x12FFFFFF);
-                    graphics.drawString(font, line.label(), detailX(), y, GRAY, false);
+                    graphics.drawString(font, font.plainSubstrByWidth(line.label(), labelWidth - 6), detailX(), y, GRAY, false);
                 }
                 graphics.drawString(font, line.text(), detailX() + labelWidth, y, line.color(), false);
             }
@@ -299,7 +384,7 @@ public final class LegacyStatusScreen extends Screen {
     }
 
     private int labelWidth() {
-        return Mth.clamp(detailWidth() / 4, 76, 110);
+        return Mth.clamp(detailWidth() * 2 / 5, 120, 180);
     }
 
     private List<Line> lines(StatusReport report) {
@@ -307,6 +392,7 @@ public final class LegacyStatusScreen extends Screen {
         switch (tab) {
             case 0 -> overview(report, lines);
             case 1 -> problems(report, lines);
+            case 2 -> mixins(report, lines);
             default -> raw(report, lines);
         }
         return lines;
@@ -356,6 +442,23 @@ public final class LegacyStatusScreen extends Screen {
                         : t("legacyconnector.status.type.native"),
                 report.translated ? BLUE : GRAY);
         row(lines, t("legacyconnector.status.overview.file"), report.fileName, TEXT);
+        int load = report.loadStatus();
+        String loadText = report.unreadable ? t("legacyconnector.status.overview.load.unreadable")
+                : load == 2 ? t("legacyconnector.status.overview.load.failed") : t("legacyconnector.status.overview.load.ok");
+        row(lines, t("legacyconnector.status.overview.load"), loadText, load == 2 ? RED : GREEN);
+        int feature = featureSeverity(report);
+        String featureText = !report.translated ? t("legacyconnector.status.overview.features.na")
+                : report.unreadable ? t("legacyconnector.status.overview.features.unknown")
+                : feature == 2 ? t("legacyconnector.status.overview.features.damaged")
+                : feature == 1 ? t("legacyconnector.status.overview.features.degraded")
+                : t("legacyconnector.status.overview.features.complete");
+        row(lines, t("legacyconnector.status.overview.features"), featureText,
+                !report.translated ? GRAY : feature == 2 ? RED : feature == 1 ? AMBER : GREEN);
+        List<StatusEvents.Event> live = eventsFor(report);
+        int worst = 0;
+        for (StatusEvents.Event event : live) worst = Math.max(worst, event.severity.rank);
+        row(lines, t("legacyconnector.status.overview.events"), String.valueOf(live.size()),
+                live.isEmpty() ? GREEN : worst >= 2 ? RED : AMBER);
         if (!report.translated) {
             section(lines, t("legacyconnector.status.overview.status"));
             text(lines, t("legacyconnector.status.overview.no_report"), GRAY);
@@ -386,40 +489,161 @@ public final class LegacyStatusScreen extends Screen {
     }
 
     private void problems(StatusReport report, List<Line> lines) {
+        text(lines, t("legacyconnector.status.problems.legend"), GRAY);
         if (!report.translated) {
             text(lines, t("legacyconnector.status.problems.native_hint"), GRAY);
-            return;
+        } else {
+            section(lines, t("legacyconnector.status.problems.summary"));
+            row(lines, t("legacyconnector.status.problems.unresolved"), String.valueOf(report.unresolved),
+                    report.unresolved > 0 ? RED : GREEN);
+            row(lines, t("legacyconnector.status.problems.softlink"), String.valueOf(report.softLinked),
+                    report.softLinked > 0 ? AMBER : GREEN);
+            if (report.unresolved > 0) text(lines, t("legacyconnector.status.problems.report_hint"), GRAY);
+            if (report.softLinked > 0) {
+                section(lines, t("legacyconnector.status.problems.symbols"));
+                text(lines, t("legacyconnector.status.problems.softlink_hint"), GRAY);
+                int shown = 0;
+                for (String symbol : report.softSymbols) {
+                    if (shown++ >= 30) break;
+                    bullet(lines, symbol, TEXT);
+                }
+                if (report.softSymbols.size() > 30) {
+                    text(lines, t("legacyconnector.status.problems.more", report.softSymbols.size() - 30), GRAY);
+                }
+                if (!report.softMixinSymbols.isEmpty()) {
+                    section(lines, t("legacyconnector.status.problems.mixin_symbols") + " (" + report.softMixinSymbols.size() + ")");
+                    int mixinShown = 0;
+                    for (String symbol : report.softMixinSymbols) {
+                        if (mixinShown++ >= 20) break;
+                        bullet(lines, symbol, GRAY);
+                    }
+                }
+            }
+            if (report.unresolved == 0 && report.softLinked == 0) {
+                lines.add(new Line(null, "", GREEN));
+                text(lines, "✔ " + t("legacyconnector.status.problems.none"), GREEN);
+            }
         }
-        section(lines, t("legacyconnector.status.problems.summary"));
-        row(lines, t("legacyconnector.status.problems.unresolved"), String.valueOf(report.unresolved),
-                report.unresolved > 0 ? RED : GREEN);
-        row(lines, t("legacyconnector.status.problems.softlink"), String.valueOf(report.softLinked),
-                report.softLinked > 0 ? AMBER : GREEN);
-        if (report.unresolved > 0) text(lines, t("legacyconnector.status.problems.report_hint"), GRAY);
-        if (report.softLinked > 0) {
-            section(lines, t("legacyconnector.status.problems.symbols"));
-            text(lines, t("legacyconnector.status.problems.softlink_hint"), GRAY);
-            int shown = 0;
-            for (String symbol : report.softSymbols) {
-                if (shown++ >= 30) break;
-                bullet(lines, symbol, TEXT);
-            }
-            if (report.softSymbols.size() > 30) {
-                text(lines, t("legacyconnector.status.problems.more", report.softSymbols.size() - 30), GRAY);
-            }
-            if (!report.softMixinSymbols.isEmpty()) {
-                section(lines, t("legacyconnector.status.problems.mixin_symbols") + " (" + report.softMixinSymbols.size() + ")");
-                int mixinShown = 0;
-                for (String symbol : report.softMixinSymbols) {
-                    if (mixinShown++ >= 20) break;
-                    bullet(lines, symbol, GRAY);
+        List<StatusEvents.Event> mine = new ArrayList<>();
+        List<StatusEvents.Event> layer = new ArrayList<>();
+        for (StatusEvents.Event event : eventsFor(report)) {
+            if (event.isLayerWide()) layer.add(event);
+            else mine.add(event);
+        }
+        if (!mine.isEmpty()) {
+            section(lines, t("legacyconnector.status.events") + " (" + mine.size() + ")");
+            text(lines, t("legacyconnector.status.events.hint"), GRAY);
+            appendEvents(lines, mine);
+        }
+        if (!layer.isEmpty()) {
+            section(lines, t("legacyconnector.status.events.layer") + " (" + layer.size() + ")");
+            appendEvents(lines, layer);
+        }
+    }
+
+    private void mixins(StatusReport report, List<Line> lines) {
+        if (!report.translated) {
+            text(lines, t("legacyconnector.status.mixins.native_hint"), GRAY);
+        } else {
+            StatusReport.MixinInfo mixins = report.mixins;
+            if (mixins == null) {
+                text(lines, t("legacyconnector.status.mixins.no_data"), GRAY);
+            } else if (!mixins.present()) {
+                text(lines, t("legacyconnector.status.mixins.none"), GREEN);
+            } else {
+                section(lines, t("legacyconnector.status.mixins.summary"));
+                row(lines, t("legacyconnector.status.mixins.classes"), String.valueOf(mixins.classes), TEXT);
+                row(lines, t("legacyconnector.status.mixins.strings_moved"), String.valueOf(mixins.stringsMoved), TEXT);
+                row(lines, t("legacyconnector.status.mixins.require_relaxed"), String.valueOf(mixins.requireRelaxed), TEXT);
+                row(lines, t("legacyconnector.status.mixins.locals_failsoft"), String.valueOf(mixins.localsFailsoft),
+                        mixins.localsFailsoft > 0 ? AMBER : TEXT);
+                section(lines, t("legacyconnector.status.mixins.selectors"));
+                row(lines, t("legacyconnector.status.mixins.exact"), String.valueOf(mixins.exact), GREEN);
+                row(lines, t("legacyconnector.status.mixins.repaired"), String.valueOf(mixins.repaired),
+                        mixins.repaired > 0 ? AMBER : TEXT);
+                row(lines, t("legacyconnector.status.mixins.relocated"), String.valueOf(mixins.relocated),
+                        mixins.relocated > 0 ? AMBER : TEXT);
+                row(lines, t("legacyconnector.status.mixins.unproven"), String.valueOf(mixins.unproven),
+                        mixins.unproven > 0 ? AMBER : TEXT);
+                row(lines, t("legacyconnector.status.mixins.dropped"), String.valueOf(mixins.dropped),
+                        mixins.dropped > 0 ? RED : GREEN);
+                section(lines, t("legacyconnector.status.mixins.at"));
+                row(lines, t("legacyconnector.status.mixins.at_exact"), String.valueOf(mixins.atExact), GREEN);
+                row(lines, t("legacyconnector.status.mixins.at_repaired"), String.valueOf(mixins.atRepaired),
+                        mixins.atRepaired > 0 ? AMBER : TEXT);
+                row(lines, t("legacyconnector.status.mixins.at_dropped"), String.valueOf(mixins.atDropped),
+                        mixins.atDropped > 0 ? RED : GREEN);
+                section(lines, t("legacyconnector.status.mixins.members"));
+                row(lines, t("legacyconnector.status.mixins.members_renamed"), String.valueOf(mixins.membersRenamed), TEXT);
+                row(lines, t("legacyconnector.status.mixins.shadows_retargeted"), String.valueOf(mixins.shadowsRetargeted), TEXT);
+                row(lines, t("legacyconnector.status.mixins.shadows_removed"), String.valueOf(mixins.shadowsRemoved),
+                        mixins.shadowsRemoved > 0 ? AMBER : TEXT);
+                if (!mixins.hooks.isEmpty()) {
+                    section(lines, t("legacyconnector.status.mixins.hooks") + " (" + mixins.hooks.size() + ")");
+                    text(lines, t("legacyconnector.status.mixins.hooks_hint"), GRAY);
+                    int shown = 0;
+                    for (String hook : mixins.hooks) {
+                        if (shown++ >= 20) break;
+                        bullet(lines, hook, TEXT);
+                    }
+                }
+                if (!mixins.droppedTargets.isEmpty()) {
+                    section(lines, t("legacyconnector.status.mixins.dropped_targets") + " (" + mixins.droppedTargets.size() + ")");
+                    int shown = 0;
+                    for (String target : mixins.droppedTargets) {
+                        if (shown++ >= 30) break;
+                        bullet(lines, target.replace('\t', ' '), RED);
+                    }
+                    if (mixins.droppedTargets.size() > 30) {
+                        text(lines, t("legacyconnector.status.problems.more", mixins.droppedTargets.size() - 30), GRAY);
+                    }
+                }
+                if (!mixins.droppedClasses.isEmpty()) {
+                    section(lines, t("legacyconnector.status.mixins.dropped_classes") + " (" + mixins.droppedClasses.size() + ")");
+                    int shown = 0;
+                    for (String clazz : mixins.droppedClasses) {
+                        if (shown++ >= 20) break;
+                        bullet(lines, clazz.replace('/', '.'), RED);
+                    }
                 }
             }
         }
-        if (report.unresolved == 0 && report.softLinked == 0) {
-            lines.add(new Line(null, "", GREEN));
-            text(lines, "✔ " + t("legacyconnector.status.problems.none"), GREEN);
+        List<StatusEvents.Event> live = new ArrayList<>();
+        for (StatusEvents.Event event : eventsFor(report)) {
+            if (event.code.startsWith("mixin") || event.code.startsWith("degraded:mixin")) live.add(event);
         }
+        if (!live.isEmpty()) {
+            section(lines, t("legacyconnector.status.events") + " (" + live.size() + ")");
+            appendEvents(lines, live);
+        }
+    }
+
+    private void appendEvents(List<Line> lines, List<StatusEvents.Event> events) {
+        int shown = 0;
+        for (StatusEvents.Event event : events) {
+            if (shown++ >= 40) {
+                text(lines, t("legacyconnector.status.problems.more", events.size() - 40), GRAY);
+                break;
+            }
+            int color = switch (event.severity) {
+                case FATAL, ERROR -> RED;
+                case WARN -> AMBER;
+                case INFO -> GRAY;
+            };
+            String label = event.severity.name() + " · " + event.code + (event.count > 1 ? " ×" + event.count : "");
+            text(lines, label, color);
+            bullet(lines, event.summary, TEXT);
+            if (!event.detail.isEmpty()) bullet(lines, event.detail, GRAY);
+        }
+    }
+
+    private List<StatusEvents.Event> eventsFor(StatusReport report) {
+        List<StatusEvents.Event> out = new ArrayList<>();
+        java.util.Set<String> ids = report.ids();
+        for (StatusEvents.Event event : events) {
+            if (event.isLayerWide() || ids.contains(event.mod)) out.add(event);
+        }
+        return out;
     }
 
     private void raw(StatusReport report, List<Line> lines) {
@@ -479,6 +703,14 @@ public final class LegacyStatusScreen extends Screen {
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (super.mouseClicked(mouseX, mouseY, button)) return true;
         if (button != 0) return false;
+        int[] rebind = rebindRect();
+        if (rebind != null && mouseX >= rebind[0] && mouseX <= rebind[0] + rebind[2]
+                && mouseY >= rebind[1] && mouseY <= rebind[1] + rebind[3]) {
+            StatusUi.rebindToAlt();
+            conflict = null;
+            reboundNotice = true;
+            return true;
+        }
         if (mouseY >= chipsTop() && mouseY <= chipsTop() + 16) {
             int[] starts = chipStarts();
             String[] labels = chipLabels();
@@ -501,9 +733,7 @@ public final class LegacyStatusScreen extends Screen {
         }
         if (mouseY >= tabsTop() && mouseY <= tabsTop() + 18) {
             int[] starts = tabStarts();
-            String[] labels = {Component.translatable("legacyconnector.status.tab.overview").getString(),
-                    Component.translatable("legacyconnector.status.tab.problems").getString(),
-                    Component.translatable("legacyconnector.status.tab.raw").getString()};
+            String[] labels = tabLabels();
             for (int i = 0; i < starts.length; i++) {
                 if (mouseX >= starts[i] && mouseX <= starts[i] + font.width(labels[i]) + 12) {
                     tab = i;
@@ -529,6 +759,10 @@ public final class LegacyStatusScreen extends Screen {
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         if (keyCode == GLFW.GLFW_KEY_ESCAPE && search != null && search.isFocused() && !search.getValue().isEmpty()) {
             search.setValue("");
+            return true;
+        }
+        if (keyCode == GLFW.GLFW_KEY_F5) {
+            refresh();
             return true;
         }
         return super.keyPressed(keyCode, scanCode, modifiers);

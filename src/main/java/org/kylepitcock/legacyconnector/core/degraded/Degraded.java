@@ -136,11 +136,28 @@ public final class Degraded {
                 return;
             }
             fresh.count.incrementAndGet();
+            report(category, owner, key, fresh.message, warn);
             if (!quiet) {
                 String tag = category.name().toLowerCase(java.util.Locale.ROOT);
                 if (warn) LOG.warn("[{}] {}: {} ({})", tag, owner, fresh.message, key);
                 else LOG.info("[{}] {}: {} ({})", tag, owner, fresh.message, key);
             }
+        } catch (RuntimeException ignored) {
+            // the reporting channel must never break the caller
+        }
+    }
+
+    /** Feeds the status screen's live event ring; only called on the first occurrence, so the hot path stays two map lookups. */
+    private static void report(Category category, String owner, String key, String message, boolean warn) {
+        try {
+            var severity = switch (category) {
+                case MIXIN -> org.kylepitcock.legacyconnector.core.status.StatusEvents.Severity.WARN;
+                case LEGACY_CALL, ID_CONFLICT -> org.kylepitcock.legacyconnector.core.status.StatusEvents.Severity.ERROR;
+                default -> warn ? org.kylepitcock.legacyconnector.core.status.StatusEvents.Severity.WARN
+                        : org.kylepitcock.legacyconnector.core.status.StatusEvents.Severity.INFO;
+            };
+            org.kylepitcock.legacyconnector.core.status.StatusEvents.record(severity, "layer-runtime", owner,
+                    "degraded:" + category.name().toLowerCase(java.util.Locale.ROOT), message, category.label, key);
         } catch (RuntimeException ignored) {
             // the reporting channel must never break the caller
         }

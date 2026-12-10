@@ -173,6 +173,8 @@ public final class LegacyJarTransformer {
         public final List<String> softSymbols = new ArrayList<>();
         /** The part of {@link #softSymbols} that mixin handler bodies refer to (same format). */
         public final List<String> softMixinSymbols = new ArrayList<>();
+        /** 1.20.1: structured mixin translation health for the status screen (null when the jar has no transformer for it). */
+        public TranslationReport1201.MixinReport mixins;
     }
 
     /** Raw contents of a legacy jar. */

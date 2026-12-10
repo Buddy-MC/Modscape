@@ -946,6 +946,7 @@ public final class Forge1201Transformer {
             result.notes.add("Minecraft 1.20.1 AbstractWidget.updateNarration() overrides migrated to the 1.21.1 updateWidgetNarration() hook: "
                     + mc.widgetNarrationOverrides + " widget class(es)");
         }
+        result.mixins = TranslationReport1201.MixinReport.from(mixinStats);
         if (mixinStats.mixinClasses > 0) result.notes.add("Mixins: " + mixinStats.summary());
         for (String d : mixinStats.dropped) result.notes.add("Mixin dropped, its target no longer exists in Minecraft 1.21.1: " + d);
         result.notes.addAll(mixinStats.repair.notes);

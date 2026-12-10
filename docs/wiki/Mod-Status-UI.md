@@ -4,12 +4,27 @@ A client-only screen, opened with **M**, that answers "did this mod load, was it
 problem is it?" for a hybrid pack (native 1.21.1 mods + translated 1.20.1 mods). Read-only: it never changes the
 layer or a mod, and it contains no per-mod branch — every row comes from a report or an event. Back to [Home](Home.md).
 
-**Status (2026-12-09): milestone 1 implemented.** M opens the screen (the pause menu has a button too); the list can be
-searched and is filtered by T (translated), N (native) or All, defaulting to translated only; Overview / Problems /
-Raw report are built from the loader's per-jar report, with aligned label/value rows and Chinese labels; strings exist
-in `en_us` and `zh_cn`. The report is written inside the translated jar and as `<translated jar>.report.json` beside it (the cache
-pruner keeps the sidecar; the runtime reads it first). Milestone 2 (live events, Mixins / Data / Registrations tabs,
-the Alt+M rebind action, `/legacyconnector status`) is **not** implemented yet.
+**Status (2026-12-10): milestone 2 implemented.** M opens the screen (the pause menu has a button too); the list can be
+searched and is filtered by T (translated), N (native) or All, defaulting to translated only; Overview / Problems / Mixins /
+Raw report are built from the loader's per-jar report, with aligned label/value rows and Chinese labels; strings exist in
+`en_us` and `zh_cn`. The report is written inside the translated jar and as `<translated jar>.report.json` beside it (the cache
+pruner keeps the sidecar; the runtime reads it first).
+
+Milestone 2 adds the live event ring (`core/status/StatusEvents`, side-neutral so shared producers can feed it on a server
+too) and its producers: soft-linked symbols that run, the degraded-behaviour channel (including mixin injectors that did not
+apply), the runtime problem collector, the layer's own mixin audit at the title screen and server start, and the key-conflict
+detector. The Problems tab shows per-mod and layer-wide events; the Mixins tab shows the structured mixin report (selectors,
+`@At` points, relocated hooks, dropped targets/classes) plus live events. The loader report gained a `mixins` object. A key
+conflict offers "Rebind to Alt+key", which moves only the layer's binding and persists `ui.statusKey`/`ui.statusKeyModifier`;
+`/legacyconnector status [mod]` opens the screen (optionally filtered to a mod); F5 re-reads the reports. Milestone 3
+(Registrations, JEI, assets, cache/stale tabs, copy/export) and milestone 4 (polish) are not implemented yet.
+
+Verified 2026-12-10 in a real client (the `run-screenshots` control session, 5 translated + 10 native mods): the screen opens,
+the Mixins tab reads the new structured report, live events show the mixin audit and the degraded-mixin events, and
+`/legacyconnector status <mod>` opens the screen with the filter set. The list dot is the **load status** only; a name followed
+by `!` means the jar loaded but some features are degraded, and the Overview tab states "Load status" and "Feature health"
+separately. Not exercised: the Alt+key rebind button (the acceptance pack has no key conflict), F5 refresh, and a mod whose
+load actually failed.
 
 ## 1. Goals and non-goals
 
@@ -65,7 +80,9 @@ Non-goals:
 +--------------------------------------------------------------------------------------+
 ```
 
-- Left: mod list with name, mod id, a **native/translated** (N/T) badge and a severity icon; filter chips
+- Left: mod list with name, mod id, a **native/translated** (N/T) badge, a **load-status** dot (green loaded, red failed) and a
+  `!` after the name when the jar loaded but some features are degraded (the Overview tab states load status and feature
+  health as separate rows); filter chips
   **T translated / N native / All** (default T translated only) and a search box (name/id). Selection shows the
   detail pane.
 - Right tabs:
@@ -172,13 +189,15 @@ No problem text may contain a mod-specific workaround.
 - Runtime (all client-only, native 1.21.1):
   - `ui/LegacyStatusScreen` — screen shell, tabs, list, search, key handling.
   - `ui/StatusReport` / `ui/StatusReportIndex` — immutable model; loads each legacy jar's report on a worker.
-  - `ui/StatusEvents` — ring buffer and producers.
-  - `ui/RegistryProbe` — namespace counts, cached once.
-  - `ui/KeyConflicts` — startup scan and banner text.
-  - `ui/ClientUi1201` — registers the key mapping, pause button, client command and config (or extend
-    `Forge1201Client`; UI classes must never load on a dedicated server).
-- Loader: `transform/ReportJson1201` (serializes the stats already collected in `Forge1201Transformer`) writing
-  `META-INF/legacyconnector/report.json`.
+  - `core/status/StatusEvents` — the bounded, deduplicated ring of live events. Deliberately side-neutral (no Minecraft
+    imports) so `Degraded`, `LegacyProblems`, the soft-link runtime and the mixin self check can feed it on a dedicated
+    server; only the client screen reads it and nothing is sent over the network.
+  - `ui/StatusUi` — key mapping (from `ui.statusKey`/`ui.statusKeyModifier`), pause-screen button,
+    `/legacyconnector status [mod]`, the conflict scan and the Alt+key rebind. UI classes must never load on a dedicated
+    server.
+  - `ui/RegistryProbe` — namespace counts, cached once (milestone 3).
+- Loader: `transform/TranslationReport1201` (serializes the stats already collected in `Forge1201Transformer`, including
+  `Mixin1201.Stats` as the `mixins` object) writing `META-INF/legacyconnector/report.json`.
 - No new mixins: pause-screen button via `ScreenEvent.Init.Post`, key via `RegisterKeyMappingsEvent`, command via
   `RegisterClientCommandsEvent`.
 - Threading: report parsing and registry counting off the render thread; the screen renders immutable snapshots and
@@ -192,8 +211,11 @@ No problem text may contain a mod-specific workaround.
   *Acceptance:* with the current hybrid pack, M opens the screen; native and translated mods are listed; translated
   mods show class/unresolved/soft-link/mixin/data counts; no crash when no legacy mod is installed; opening is
   instantaneous (no frame-time spike).
-- **M2 — live health.** `StatusEvents` and producers; Mixins tab; key-conflict banner and "Rebind to Alt+M";
-  `/legacyconnector status`; client command.
+- **M2 — live health (done 2026-12-10).** `StatusEvents` and producers (`SoftLink1201Runtime`, `Degraded`, `LegacyProblems`,
+  the mixin audit, key conflicts); Mixins tab with the structured `mixins` report; load status and feature health shown
+  separately; key-conflict banner and "Rebind to Alt+key"; `/legacyconnector status [mod]`; F5 refresh. *Acceptance:* with the
+  hybrid pack, the Mixins tab shows the per-jar selectors and live injector events; a failing jar is red in the list while a
+  degraded one is green with `!`; the command opens the filtered screen; no crash without legacy mods.
 - **M3 — content health.** Registrations, JEI, assets, cache/stale tabs; filters; copy/export; search improvements.
 - **M4 — polish.** Bilingual strings, layout/scale review, screenshots, wiki/tests; a `runClient` scenario that
   opens the screen and asserts the problem counts for the acceptance pack.

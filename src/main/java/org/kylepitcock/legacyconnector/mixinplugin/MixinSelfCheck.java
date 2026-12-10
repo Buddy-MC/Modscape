@@ -219,6 +219,16 @@ public final class MixinSelfCheck {
         try {
             Result r = evaluate(readMixins(), RECORDS, client);
             LOG.info("{} ({})", r.summary(), phase);
+            try {
+                org.kylepitcock.legacyconnector.core.status.StatusEvents.update(
+                        r.featureNotApplied > 0 ? org.kylepitcock.legacyconnector.core.status.StatusEvents.Severity.WARN
+                                : org.kylepitcock.legacyconnector.core.status.StatusEvents.Severity.INFO,
+                        org.kylepitcock.legacyconnector.core.status.StatusEvents.CATEGORY_LAYER_TRANSLATION,
+                        org.kylepitcock.legacyconnector.core.status.StatusEvents.LAYER,
+                        "mixin_audit", r.summary(), "checked at " + phase, "summary");
+            } catch (RuntimeException ignored) {
+                // diagnostics only
+            }
             for (String w : r.warnings) {
                 if (WARNED.add(w)) LOG.warn("Legacy Connector {}", w);
                 degraded(w);
