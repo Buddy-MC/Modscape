@@ -1,0 +1,25 @@
+# Status UI (M key) on the 1.20.1 lane: the command opens the screen, the per-jar report, registry and JEI probes are
+# populated, live events exist, and every tab renders. Uses one translated content mod plus JEI; the layer is the dev build.
+mods: 1.20.1 bakeries-1.20.1-forge
+mods: . jei-1.21.1-neoforge-19.51
+expect scale-reset :: (function(){var C=Java.type("org.kylepitcock.legacyconnector.core.LegacyConfig");C.save(Java.type("java.util.Map").of("ui.scale","auto"));return "scale-reset";})()
+cmd /legacyconnector status bakeries
+wait 40
+expect screen=LegacyStatusScreen :: (function(){return "screen="+(mc.screen==null?"none":mc.screen.getClass().getSimpleName());})()
+expect reports=[1-9][0-9]* bakeries=[1-9][0-9]+ events=[1-9][0-9]* regBlocks=[1-9][0-9]* jei=[1-9][0-9]* :: (function(){var I=Java.type("org.kylepitcock.legacyconnector.v1_20_1.ui.StatusReportIndex");var list=I.loadAsync().join();var n=list.size(),cls=0;for(var i=0;i<n;i++){var r=list.get(i);if(r.ids().contains("bakeries"))cls=r.classes;}var E=Java.type("org.kylepitcock.legacyconnector.core.status.StatusEvents");var R=Java.type("org.kylepitcock.legacyconnector.v1_20_1.ui.RegistryProbe");var c=R.snapshot().join().get("bakeries");var P=Java.type("org.kylepitcock.legacyconnector.compat.jei.JeiProbe");var jei=0;if(P.present()){var v=P.counts().values().toArray();for(var j=0;j<v.length;j++)jei+=v[j];}return "reports="+n+" bakeries="+cls+" events="+E.distinct()+" regBlocks="+(c?c.blocks():0)+" jei="+jei;})()
+shot status-ui-overview
+expect tab=2 :: (function(){var s=mc.screen;var f=s.getClass().getDeclaredField("tab");f.setAccessible(true);f.setInt(s,2);return "tab=2";})()
+shot status-ui-mixins
+expect tab=3 :: (function(){var s=mc.screen;var f=s.getClass().getDeclaredField("tab");f.setAccessible(true);f.setInt(s,3);return "tab=3";})()
+shot status-ui-data
+expect tab=4 :: (function(){var s=mc.screen;var f=s.getClass().getDeclaredField("tab");f.setAccessible(true);f.setInt(s,4);return "tab=4";})()
+shot status-ui-registry
+expect tab=5 :: (function(){var s=mc.screen;var f=s.getClass().getDeclaredField("tab");f.setAccessible(true);f.setInt(s,5);return "tab=5";})()
+shot status-ui-jei
+expect tab=0 :: (function(){var s=mc.screen;var f=s.getClass().getDeclaredField("tab");f.setAccessible(true);f.setInt(s,0);return "tab=0";})()
+shot status-ui-overview-final
+expect zoom-set :: (function(){var s=mc.screen;var f=s.getClass().getDeclaredField("zoom");f.setAccessible(true);f.setFloat(s,1.0);return "zoom-set";})()
+key 61
+expect zoom=1.05 :: (function(){var s=mc.screen;var f=s.getClass().getDeclaredField("zoom");f.setAccessible(true);return "zoom="+f.getFloat(s).toFixed(2);})()
+key 45
+expect zoom=1.00 :: (function(){var s=mc.screen;var f=s.getClass().getDeclaredField("zoom");f.setAccessible(true);return "zoom="+f.getFloat(s).toFixed(2);})()

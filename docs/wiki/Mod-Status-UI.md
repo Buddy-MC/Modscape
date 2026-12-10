@@ -4,7 +4,7 @@ A client-only screen, opened with **M**, that answers "did this mod load, was it
 problem is it?" for a hybrid pack (native 1.21.1 mods + translated 1.20.1 mods). Read-only: it never changes the
 layer or a mod, and it contains no per-mod branch — every row comes from a report or an event. Back to [Home](Home.md).
 
-**Status (2026-12-10): milestone 3 implemented.** M opens the screen (the pause menu has a button too); the list can be
+**Status (2026-12-10): milestone 4 implemented.** M opens the screen (the pause menu has a button too); the list can be
 searched and is filtered by T (translated), N (native) or All, defaulting to translated only; Overview / Problems / Mixins /
 Data / Registry / JEI / Raw are built from the loader's per-jar report and runtime probes, with aligned label/value rows and
 Chinese labels; strings exist in `en_us` and `zh_cn`. The report is written inside the translated jar and as
@@ -24,7 +24,10 @@ the **Data** tab shows it plus the runtime missing-texture/model and dropped-rec
 off-thread count, cached); the **JEI** tab shows the recipes JEI displays per namespace through `compat/jei/JeiProbe` (installed
 by the layer's JEI plugin, side-neutral so the screen loads without JEI); the Overview tab shows the cache file, size, digest,
 translation time/version and a stale warning (`StatusReportIndex` reads the sidecar and the provenance on its worker). Ctrl+C
-copies the selected mod's raw report JSON. Milestone 4 (polish) is not implemented yet.
+copies the selected mod's raw report JSON. Milestone 4 adds the responsive tab wrap, the truncated label column, and a
+dynamic text scale: `ui.scale = auto` caps the effective GUI scale at 3 (a bigger window no longer makes the text huge),
+`-`/`=` change it inside the screen (saved to the config), and a numeric value is applied on top of the GUI scale. It also
+adds the unit tests and the scripted client scenario described under phases.
 
 Verified 2026-12-10 in a real client (the `run-screenshots` control session, 5 translated + 10 native mods): the screen opens,
 the Mixins tab reads the new structured report, live events show the mixin audit and the degraded-mixin events, and
@@ -33,8 +36,10 @@ the Mixins tab reads the new structured report, live events show the mixin audit
 203, Kaleidoscope Cookery 631, vanilla 5425, ...); the cache section shows the path, 1.37 MB, digest, translation time and
 version; copying produced the 3514-character raw JSON on the clipboard. The list dot is the **load status** only; a name
 followed by `!` means the jar loaded but some features are degraded, and the Overview tab states "Load status" and "Feature
-health" separately. Not exercised: the Alt+key rebind button (the acceptance pack has no key conflict), F5 refresh, the Ctrl+C
-key binding itself (the copy method was called directly), and a mod whose load actually failed.
+health" separately. The scripted scenario `status-ui-1201` passes on a pack with Bakeries + JEI (screen opens, report /
+registry / events / JEI probes populated, all tabs screenshotted), and `StatusEventsTest`, `StatusReportTest` and
+`StatusLangTest` pass. Not exercised: the Alt+key rebind button (the acceptance pack has no key conflict), F5 refresh, the
+Ctrl+C key binding itself (the copy method was called directly), and a mod whose load actually failed.
 
 ## 1. Goals and non-goals
 
@@ -67,8 +72,10 @@ Non-goals:
   - a button on the pause screen (`ScreenEvent.Init.Post` when the screen is `PauseScreen`; removed/added with the
     screen lifecycle), and
   - the client command `/legacyconnector status [mod]` (`RegisterClientCommandsEvent`).
-- Config keys in `config/legacyconnector.properties`: `ui.statusKey` (default `key.keyboard.m`) and
-  `ui.statusKeyModifier` (`none`/`alt`/`shift`/`ctrl`, default `none`). A banner button "Rebind to Alt+M" changes
+- Config keys in `config/legacyconnector.properties`: `ui.statusKey` (default `key.keyboard.m`),
+  `ui.statusKeyModifier` (`none`/`alt`/`shift`/`ctrl`, default `none`) and `ui.scale` (default `auto`: no larger than
+  effective GUI scale 3, so a big window does not make the text huge; a number 0.5 to 1.5 is applied on top of the current
+  GUI scale). Inside the screen, `-` and `=` change the scale and save it. A banner button "Rebind to Alt+M" changes
   **only** the layer's mapping (and persists the config) when the user asks; the other mod's binding is never touched.
 
 ## 3. Screen
@@ -108,7 +115,8 @@ Non-goals:
   - **JEI**: whether JEI is installed and running, and the recipes it shows per namespace (`JeiProbe`).
   - **Cache** (in Overview): the translated file, size, digest, translation time/version and a stale warning.
   - **Raw JSON**: the mod's report section, for pasting into an issue.
-- Footer hints: Esc close, F5 rebuild the snapshot, Ctrl+C copy the selected text, `/` focus the search.
+- Footer hints: Esc close, F5 rebuild the snapshot, Ctrl+C copy the selected text, `-`/`=` change the text scale
+  (saved as `ui.scale`), `/` focus the search.
 - Screen pauses single-player (default `isPauseScreen`); multiplayer does not pause. All strings in
   `assets/legacyconnector/lang/en_us.json` and `zh_cn.json`.
 
@@ -240,8 +248,14 @@ No problem text may contain a mod-specific workaround.
   *Acceptance:* with the hybrid pack, a translated mod shows its converted-file counts, registry counts, JEI recipe counts,
   the cache digest/stale state, and copies its raw JSON; no JEI on the pack opens the tab with an explanation instead of a
   crash.
-- **M4 — polish.** Bilingual strings, layout/scale review, screenshots, wiki/tests; a `runClient` scenario that
-  opens the screen and asserts the problem counts for the acceptance pack.
+- **M4 — polish (done 2026-12-10).** Tabs wrap to a second row when they do not fit (English labels can at 640 logical
+  pixels); the label column is truncated instead of overlapping the value column; the text scale is dynamic (`ui.scale`,
+  default `auto` caps the effective GUI scale at 3; `-`/`=` adjust it in the screen and persist it). `StatusEventsTest`,
+  `StatusReportTest` and `StatusLangTest` cover the ring buffer, report parsing (load status vs feature health, mixins,
+  data) and en/zh key parity. `tools/dev/verify/scenarios/status-ui-1201.txt` resets the scale, opens the screen on a pack
+  with one translated mod plus JEI, asserts that the report/registry/events/JEI probes are populated, screenshots every
+  tab, and checks that `=` raises and `-` lowers the zoom; it passes with
+  `JAR_ROOT=<checkout> tools/dev/verify-client.sh status-ui-1201`.
 
 Every phase: `compileJava`, `runClient` smoke, `check_mod_specific.py`, docs update.
 

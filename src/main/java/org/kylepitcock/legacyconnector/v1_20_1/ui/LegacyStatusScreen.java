@@ -12,6 +12,7 @@ import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
+import org.kylepitcock.legacyconnector.core.LegacyConfig;
 import org.kylepitcock.legacyconnector.core.status.StatusEvents;
 import org.lwjgl.glfw.GLFW;
 
@@ -55,6 +56,9 @@ public final class LegacyStatusScreen extends Screen {
     private Map<String, RegistryProbe.Counts> registryCounts;
     private Throwable registryError;
     private long copiedUntil;
+    private long zoomNoticeUntil;
+    /** Drawn scale on top of the GUI scale: 1 is the vanilla size, smaller shows more content (see {@code ui.scale}). */
+    private float zoom = 1f;
 
     public LegacyStatusScreen() {
         this(null);
@@ -97,9 +101,47 @@ public final class LegacyStatusScreen extends Screen {
         load(true);
     }
 
+    /** {@code ui.scale}: auto caps the effective GUI scale at 3 (a bigger window no longer makes the text huge); a number
+     * between 0.5 and 1.5 is applied on top of the current GUI scale. */
+    private void updateZoom() {
+        String configured = LegacyConfig.currentValue("ui.scale", "auto");
+        if ("auto".equalsIgnoreCase(configured)) {
+            double guiScale = Math.max(1.0, Minecraft.getInstance().getWindow().getGuiScale());
+            zoom = (float) Math.min(1.0, 3.0 / guiScale);
+        } else {
+            try {
+                zoom = Mth.clamp(Float.parseFloat(configured), 0.5f, 1.5f);
+            } catch (NumberFormatException e) {
+                zoom = 1f;
+            }
+        }
+    }
+
+    private int viewWidth() {
+        return Math.max(1, Math.round(width / zoom));
+    }
+
+    private int viewHeight() {
+        return Math.max(1, Math.round(height / zoom));
+    }
+
+    /** A view coordinate as the logical coordinate the scissor API expects (it multiplies by the GUI scale itself). */
+    private int screenX(int viewX) {
+        return Math.round(viewX * zoom);
+    }
+
+    private int screenY(int viewY) {
+        return Math.round(viewY * zoom);
+    }
+
+    private void placeSearch() {
+        if (search != null) search.setX(Math.max(120, viewWidth() - 224));
+    }
+
     @Override
     protected void init() {
-        search = new EditBox(font, Math.max(120, width - 224), 14, 210, 18,
+        updateZoom();
+        search = new EditBox(font, Math.max(120, viewWidth() - 224), 14, 210, 18,
                 Component.translatable("legacyconnector.status.search"));
         search.setMaxLength(80);
         search.setResponder(value -> applyFilter());
@@ -155,7 +197,7 @@ public final class LegacyStatusScreen extends Screen {
     }
 
     private int listWidth() {
-        return Mth.clamp(width / 3, 180, 300);
+        return Mth.clamp(viewWidth() / 3, 180, 300);
     }
 
     private int chipsTop() {
@@ -189,19 +231,46 @@ public final class LegacyStatusScreen extends Screen {
     }
 
     private int detailWidth() {
-        return width - 14 - detailX();
+        return viewWidth() - 14 - detailX();
     }
 
     private int tabsTop() {
         return headerBottom() + 4;
     }
 
+    /** The tabs wrap to a second row when they do not fit the detail pane (narrow windows, long labels). */
+    private static final int TAB_ROW = 20;
+
+    private List<int[]> tabLayout() {
+        String[] labels = tabLabels();
+        List<int[]> out = new ArrayList<>();
+        int x = detailX();
+        int y = tabsTop();
+        int right = detailX() + detailWidth();
+        for (int i = 0; i < labels.length; i++) {
+            int w = font.width(labels[i]);
+            if (x > detailX() && x + w > right) {
+                x = detailX();
+                y += TAB_ROW;
+            }
+            out.add(new int[] {x, y, i});
+            x += w + 14;
+        }
+        return out;
+    }
+
+    private int tabRowCount() {
+        int last = tabsTop();
+        for (int[] position : tabLayout()) last = Math.max(last, position[1]);
+        return (last - tabsTop()) / TAB_ROW + 1;
+    }
+
     private int contentTop() {
-        return tabsTop() + 24;
+        return tabsTop() + tabRowCount() * TAB_ROW + 4;
     }
 
     private int bottom() {
-        return height - 18;
+        return viewHeight() - 18;
     }
 
     private String[] tabLabels() {
@@ -234,6 +303,10 @@ public final class LegacyStatusScreen extends Screen {
         // Screen.render() would blur the world AFTER our content when called at the end; draw the background (and its blur) first.
         super.renderBackground(graphics, mouseX, mouseY, partialTick);
         graphics.fill(0, 0, width, height, 0xF20A0F15);
+        int viewMouseX = Math.round(mouseX / zoom);
+        int viewMouseY = Math.round(mouseY / zoom);
+        graphics.pose().pushPose();
+        graphics.pose().scale(zoom, zoom, 1f);
         graphics.drawString(font, title.getString(), 16, 12, WHITE, false);
         String header = loading ? "…" : Component.translatable("legacyconnector.status.header",
                 net.minecraft.SharedConstants.getCurrentVersion().getName(), filtered.size(), reports.size()).getString();
@@ -244,7 +317,8 @@ public final class LegacyStatusScreen extends Screen {
                     16, bannerY - 2, AMBER, false);
             int[] rect = rebindRect();
             if (rect != null) {
-                boolean hovered = mouseX >= rect[0] && mouseX <= rect[0] + rect[2] && mouseY >= rect[1] && mouseY <= rect[1] + rect[3];
+                boolean hovered = viewMouseX >= rect[0] && viewMouseX <= rect[0] + rect[2]
+                        && viewMouseY >= rect[1] && viewMouseY <= rect[1] + rect[3];
                 graphics.fill(rect[0], rect[1], rect[0] + rect[2], rect[1] + rect[3], hovered ? 0xAA3B82F6 : 0x553B82F6);
                 graphics.drawString(font, Component.translatable("legacyconnector.status.keyconflict.rebind").getString(),
                         rect[0] + 6, rect[1] + 4, WHITE, false);
@@ -261,10 +335,10 @@ public final class LegacyStatusScreen extends Screen {
                     16, bannerY - 2, RED, false);
         }
 
-        renderChips(graphics, mouseX, mouseY);
+        renderChips(graphics, viewMouseX, viewMouseY);
         graphics.fill(listX() - 4, listTop() - 4, listX() + listWidth() + 4, bottom(), PANEL);
-        renderList(graphics, mouseX, mouseY);
-        renderTabs(graphics, mouseX, mouseY);
+        renderList(graphics, viewMouseX, viewMouseY);
+        renderTabs(graphics, viewMouseX, viewMouseY);
 
         if (loading) {
             graphics.drawString(font, Component.translatable("legacyconnector.status.loading").getString(),
@@ -279,14 +353,19 @@ public final class LegacyStatusScreen extends Screen {
         String footer = Component.translatable("legacyconnector.status.footer").getString();
         if (!events.isEmpty()) footer += Component.translatable("legacyconnector.status.footer.events", events.size()).getString();
         if (System.currentTimeMillis() < copiedUntil) footer += " · " + Component.translatable("legacyconnector.status.copied").getString();
-        graphics.drawString(font, footer, 16, height - 13, GRAY, false);
+        if (System.currentTimeMillis() < zoomNoticeUntil) {
+            footer += " · " + Component.translatable("legacyconnector.status.scale",
+                    String.format(Locale.ROOT, "%.2f", zoom)).getString();
+        }
+        graphics.drawString(font, footer, 16, viewHeight() - 13, GRAY, false);
         for (net.minecraft.client.gui.components.Renderable renderable : renderables) {
-            renderable.render(graphics, mouseX, mouseY, partialTick);
+            renderable.render(graphics, viewMouseX, viewMouseY, partialTick);
         }
         if (search != null && !search.isFocused() && search.getValue().isEmpty()) {
             graphics.drawString(font, Component.translatable("legacyconnector.status.search").getString(),
                     search.getX() + 6, search.getY() + 5, GRAY, false);
         }
+        graphics.pose().popPose();
     }
 
     private void renderChips(GuiGraphics graphics, int mouseX, int mouseY) {
@@ -317,7 +396,7 @@ public final class LegacyStatusScreen extends Screen {
     private void renderList(GuiGraphics graphics, int mouseX, int mouseY) {
         int x = listX();
         int w = listWidth();
-        graphics.enableScissor(x, listTop(), x + w + 6, bottom());
+        graphics.enableScissor(screenX(x), screenY(listTop()), screenX(x + w + 6), screenY(bottom()));
         for (int i = 0; i < filtered.size(); i++) {
             int y = (int) (listTop() + i * ROW - listScroll);
             if (y + ROW < listTop() || y > bottom()) continue;
@@ -348,26 +427,16 @@ public final class LegacyStatusScreen extends Screen {
         }
     }
 
-    private int[] tabStarts() {
-        String[] labels = tabLabels();
-        int[] starts = new int[labels.length];
-        int x = detailX();
-        for (int i = 0; i < labels.length; i++) {
-            starts[i] = x;
-            x += font.width(labels[i]) + 14;
-        }
-        return starts;
-    }
-
     private void renderTabs(GuiGraphics graphics, int mouseX, int mouseY) {
         String[] labels = tabLabels();
-        int[] starts = tabStarts();
-        for (int i = 0; i < labels.length; i++) {
+        for (int[] position : tabLayout()) {
+            int i = position[2];
+            int x = position[0];
+            int y = position[1];
             boolean active = i == tab;
-            boolean hovered = mouseX >= starts[i] && mouseX <= starts[i] + font.width(labels[i]) + 12
-                    && mouseY >= tabsTop() && mouseY <= tabsTop() + 18;
-            graphics.drawString(font, labels[i], starts[i], tabsTop() + 4, active ? WHITE : hovered ? TEXT : GRAY, false);
-            if (active) graphics.fill(starts[i], tabsTop() + 17, starts[i] + font.width(labels[i]), tabsTop() + 19, BLUE);
+            boolean hovered = mouseX >= x && mouseX <= x + font.width(labels[i]) + 12 && mouseY >= y && mouseY <= y + 18;
+            graphics.drawString(font, labels[i], x, y + 4, active ? WHITE : hovered ? TEXT : GRAY, false);
+            if (active) graphics.fill(x, y + 17, x + font.width(labels[i]), y + 19, BLUE);
         }
     }
 
@@ -382,7 +451,7 @@ public final class LegacyStatusScreen extends Screen {
         if (detailScroll < 0) detailScroll = 0;
         int start = (int) (detailScroll / LINE);
         int labelWidth = labelWidth();
-        graphics.enableScissor(detailX(), contentTop(), width - 8, bottom());
+        graphics.enableScissor(screenX(detailX()), screenY(contentTop()), screenX(viewWidth() - 8), screenY(bottom()));
         for (int i = start; i < lines.size(); i++) {
             int y = contentTop() + (i - start) * LINE;
             if (y > bottom()) break;
@@ -870,21 +939,23 @@ public final class LegacyStatusScreen extends Screen {
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (super.mouseClicked(mouseX, mouseY, button)) return true;
+        double vx = mouseX / zoom;
+        double vy = mouseY / zoom;
+        if (super.mouseClicked(vx, vy, button)) return true;
         if (button != 0) return false;
         int[] rebind = rebindRect();
-        if (rebind != null && mouseX >= rebind[0] && mouseX <= rebind[0] + rebind[2]
-                && mouseY >= rebind[1] && mouseY <= rebind[1] + rebind[3]) {
+        if (rebind != null && vx >= rebind[0] && vx <= rebind[0] + rebind[2]
+                && vy >= rebind[1] && vy <= rebind[1] + rebind[3]) {
             StatusUi.rebindToAlt();
             conflict = null;
             reboundNotice = true;
             return true;
         }
-        if (mouseY >= chipsTop() && mouseY <= chipsTop() + 16) {
+        if (vy >= chipsTop() && vy <= chipsTop() + 16) {
             int[] starts = chipStarts();
             String[] labels = chipLabels();
             for (int i = 0; i < starts.length; i++) {
-                if (mouseX >= starts[i] && mouseX <= starts[i] + font.width(labels[i]) + 12) {
+                if (vx >= starts[i] && vx <= starts[i] + font.width(labels[i]) + 12) {
                     typeFilter = i;
                     applyFilter();
                     detailScroll = 0;
@@ -892,23 +963,22 @@ public final class LegacyStatusScreen extends Screen {
                 }
             }
         }
-        if (mouseX >= listX() && mouseX <= listX() + listWidth() && mouseY >= listTop() && mouseY <= bottom()) {
-            int index = (int) ((mouseY - listTop() + listScroll) / ROW);
+        if (vx >= listX() && vx <= listX() + listWidth() && vy >= listTop() && vy <= bottom()) {
+            int index = (int) ((vy - listTop() + listScroll) / ROW);
             if (index >= 0 && index < filtered.size()) {
                 selected = index;
                 detailScroll = 0;
                 return true;
             }
         }
-        if (mouseY >= tabsTop() && mouseY <= tabsTop() + 18) {
-            int[] starts = tabStarts();
-            String[] labels = tabLabels();
-            for (int i = 0; i < starts.length; i++) {
-                if (mouseX >= starts[i] && mouseX <= starts[i] + font.width(labels[i]) + 12) {
-                    tab = i;
-                    detailScroll = 0;
-                    return true;
-                }
+        String[] tabLabels = tabLabels();
+        for (int[] position : tabLayout()) {
+            int i = position[2];
+            if (vx >= position[0] && vx <= position[0] + font.width(tabLabels[i]) + 12
+                    && vy >= position[1] && vy <= position[1] + 18) {
+                tab = i;
+                detailScroll = 0;
+                return true;
             }
         }
         return false;
@@ -916,12 +986,24 @@ public final class LegacyStatusScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-        if (mouseX >= listX() && mouseX <= listX() + listWidth() && mouseY >= listTop() && mouseY <= bottom()) {
+        double vx = mouseX / zoom;
+        double vy = mouseY / zoom;
+        if (vx >= listX() && vx <= listX() + listWidth() && vy >= listTop() && vy <= bottom()) {
             listScroll = Mth.clamp(listScroll - scrollY * ROW * 2, 0, maxListScroll());
             return true;
         }
         detailScroll = Mth.clamp(detailScroll - scrollY * 18, 0, detailMax);
         return true;
+    }
+
+    @Override
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        return super.mouseReleased(mouseX / zoom, mouseY / zoom, button);
+    }
+
+    @Override
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        return super.mouseDragged(mouseX / zoom, mouseY / zoom, button, dragX / zoom, dragY / zoom);
     }
 
     @Override
@@ -936,6 +1018,16 @@ public final class LegacyStatusScreen extends Screen {
         }
         if (keyCode == GLFW.GLFW_KEY_C && hasControlDown()) {
             copySelected();
+            return true;
+        }
+        if (search != null && !search.isFocused() && (keyCode == GLFW.GLFW_KEY_MINUS || keyCode == GLFW.GLFW_KEY_EQUAL)) {
+            zoom = Mth.clamp(zoom + (keyCode == GLFW.GLFW_KEY_EQUAL ? 0.05f : -0.05f), 0.5f, 1.5f);
+            try {
+                LegacyConfig.save(Map.of("ui.scale", String.format(Locale.ROOT, "%.2f", zoom)));
+            } catch (java.io.IOException | RuntimeException ignored) {
+            }
+            zoomNoticeUntil = System.currentTimeMillis() + 2000;
+            placeSearch();
             return true;
         }
         return super.keyPressed(keyCode, scanCode, modifiers);

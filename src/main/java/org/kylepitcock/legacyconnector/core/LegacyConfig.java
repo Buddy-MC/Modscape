@@ -181,6 +181,10 @@ public final class LegacyConfig {
             # to move only its own binding to Alt+<key>.
             ui.statusKey = key.keyboard.m
             ui.statusKeyModifier = none
+            # Text scale of the status screen: auto keeps the effective scale at most 3 (a bigger window no longer makes
+            # the text huge), or a number between 0.5 and 1.5 applied on top of the current GUI scale. The screen also
+            # accepts - and = to change it; the value is saved here.
+            ui.scale = auto
             """;
     private static Properties values;
     private static volatile long modAliasRevision;
