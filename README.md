@@ -84,7 +84,7 @@ JEI 也是同一套思路：1.20.1 mod 自带的 **JEI 15 插件**被保留，�
 ### 玩家
 
 1. 安装 **NeoForge 21.1.x**（Minecraft 1.21.1，Java 21）。
-2. 把 `modscape-<version>.jar` 放进 `mods/`。
+2. 把 `modscape-<version>-neoforge-<neo>.jar` 放进 `mods/`。
 3. 把 1.20.1 的 Forge mod 及它依赖的库放进 `mods/1.20.1/`。1.7.10 / 1.12.2 的旧 mod 分别放 `mods/1.7.10/`、`mods/1.12.2/`。
 4. 把 **1.21.1 的 JEI** 放进 `mods/`（不要放 1.20.1 的 JEI）。
 5. 启动。首次启动会翻译每个旧 jar，之后走缓存。
@@ -98,7 +98,7 @@ JEI 也是同一套思路：1.20.1 mod 自带的 **JEI 15 插件**被保留，�
 # 需要 JDK 21 + Gradle 8.8
 ./gradlew build
 ./gradlew runClient      # 测试 mod 放 run/mods；1.20.1 的放 run/mods/1.20.1/
-./gradlew bundleJar      # 产物：build/dist/modscape-<version>.jar
+./gradlew bundleJar      # 产物：build/dist/modscape-<version>-neoforge-<neo>.jar
 ```
 
 国内网络如果卡在 Gradle 发行包，可先下载 Gradle 8.8 到本地，或把 `gradle/wrapper/gradle-wrapper.properties` 的 `distributionUrl` 换成本地镜像。

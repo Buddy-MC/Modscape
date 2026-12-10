@@ -8,7 +8,7 @@ Requires JDK 21.
 ./gradlew build                 # runtime mod + loader (also builds the distributable jar)
 ./gradlew test                  # self-contained unit tests; no local mod corpus is required
 ./gradlew actualModTest         # opt-in JUnit checks against locally supplied original jars
-./gradlew bundleJar             # single distributable jar: build/dist/modscape-<ver>.jar, the ONLY jar for a mods folder
+./gradlew bundleJar             # single distributable jar: build/dist/modscape-<ver>-neoforge-<neo>.jar, the ONLY jar for a mods folder
                                 # (build/libs/*-runtime-only.jar has no loader: every legacy mod is then rejected as built for an old Minecraft)
 ./gradlew runClient             # dev client, mods from run/mods
 ./gradlew runServerTest         # headless smoke test with run-servertest/mods; the fixture mod self-tests and stops
