@@ -901,6 +901,24 @@ public final class Mc1201Migration {
             // direct call sites can be adapted safely when the old return value is immediately discarded.
             if (Type.getReturnType(hd.getDesc()).getSort() != Type.VOID && Type.getReturnType(desc).getSort() == Type.VOID) continue;
             d.bsmArgs[i] = new org.objectweb.asm.Handle(Opcodes.H_INVOKESTATIC, rule.helper(), rule.helperName(), desc, false);
+            // LambdaMetafactory requires every captured factory argument to match the implementation's leading parameter EXACTLY;
+            // a bound reference on a subtype (player::removeEffect -> HolderCompat.removeEffect(LivingEntity, MobEffect)) would
+            // keep the captured Player and fail at link time. Widen the captured types to the helper's (an upcast, so the call site verifies).
+            if (tag != Opcodes.H_INVOKESTATIC) {
+                Type implT = Type.getMethodType(desc);
+                Type[] implArgs = implT.getArgumentTypes();
+                Type[] captured = Type.getArgumentTypes(d.desc);
+                boolean widened = false;
+                for (int k = 0; k < captured.length && k < implArgs.length; k++) {
+                    if (captured[k].equals(implArgs[k])) continue;
+                    if (captured[k].getSort() == Type.OBJECT && implArgs[k].getSort() == Type.OBJECT
+                            && h.isSubclassOf(captured[k].getInternalName(), implArgs[k].getInternalName())) {
+                        captured[k] = implArgs[k];
+                        widened = true;
+                    }
+                }
+                if (widened) d.desc = Type.getMethodDescriptor(Type.getReturnType(d.desc), captured);
+            }
             c.calls++;
         }
     }
