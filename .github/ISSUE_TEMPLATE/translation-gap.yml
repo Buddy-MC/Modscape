@@ -1,0 +1,54 @@
+name: 翻译缺口 / Translation gap
+description: 报告缺失的 API 词条、错误的映射，或某个通用规则没有覆盖到的调用
+title: "[translation] <旧 API 符号>"
+labels: ["translation", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        这是**通用词条**问题，不是“给某个 mod 开后门”。修好一次，后面所有需要它的模组都能用。
+        对应文档：`CONTRIBUTING.md`、`docs/architecture-1.20.1.html`。
+
+  - type: input
+    id: old-symbol
+    attributes:
+      label: 旧 API 符号（1.20.1）
+      description: 类、方法或字段；带描述符更好。
+      placeholder: net/minecraft/world/entity/LivingEntity.removeEffect(Lnet/minecraft/world/effect/MobEffect;)Z
+    validations:
+      required: true
+
+  - type: input
+    id: new-symbol
+    attributes:
+      label: 新 API 对应（1.21.1，如果知道）
+      placeholder: LivingEntity.removeEffect(Holder<MobEffect>)Z
+    validations:
+      required: false
+
+  - type: textarea
+    id: call-site
+    attributes:
+      label: 触发它的调用点
+      description: 哪个模组、哪个类/方法；如果能给日志里的未解析行最好。
+      render: text
+    validations:
+      required: true
+
+  - type: textarea
+    id: report
+    attributes:
+      label: legacyconnector-report.txt 相关行
+      render: text
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 确认
+      options:
+        - label: 该修复是通用规则，不针对单个 mod 写死
+          required: true
+        - label: 愿意按 CONTRIBUTING 提交 PR（可选）
+          required: false

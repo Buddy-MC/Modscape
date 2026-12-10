@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 原理与文档（先读这个）
+    url: https://github.com/Buddy-MC/Modscape/blob/main/docs/architecture-1.20.1.html
+    about: 翻译层怎么工作、为什么会降级、边界在哪里。
+  - name: 贡献指南 CONTRIBUTING
+    url: https://github.com/Buddy-MC/Modscape/blob/main/CONTRIBUTING.md
+    about: 通用规则、测试命令、PR 检查单。
+  - name: 开发文档
+    url: https://github.com/Buddy-MC/Modscape/blob/main/docs/wiki/Development.md
+    about: 构建、回归套件、服务器与客户端测试。
