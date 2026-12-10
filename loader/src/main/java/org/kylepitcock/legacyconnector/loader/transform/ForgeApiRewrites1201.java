@@ -97,6 +97,24 @@ public final class ForgeApiRewrites1201 {
                         if (hr.startsWith("Tail.")) hr = hr.substring(5);
                         String hDesc = hd.getTag() == Opcodes.H_INVOKESTATIC ? hd.getDesc() : "(L" + hd.getOwner() + ";" + hd.getDesc().substring(1);
                         indy.bsmArgs[i] = new org.objectweb.asm.Handle(Opcodes.H_INVOKESTATIC, hOwner, hr, hDesc, false);
+                        if (hd.getTag() != Opcodes.H_INVOKESTATIC) {
+                            // LambdaMetafactory requires every captured factory argument to match the implementation's leading parameter
+                            // EXACTLY; a bound reference on a subtype (player::removeEffect where the helper takes LivingEntity) would keep the
+                            // captured Player and fail at link time. Widen the captured types to the helper's (an upcast, so the call site verifies).
+                            org.objectweb.asm.Type impl = org.objectweb.asm.Type.getMethodType(hDesc);
+                            org.objectweb.asm.Type[] implArgs = impl.getArgumentTypes();
+                            org.objectweb.asm.Type[] captured = org.objectweb.asm.Type.getArgumentTypes(indy.desc);
+                            boolean widened = false;
+                            for (int k = 0; k < captured.length && k < implArgs.length; k++) {
+                                if (captured[k].equals(implArgs[k])) continue;
+                                if (captured[k].getSort() == org.objectweb.asm.Type.OBJECT && implArgs[k].getSort() == org.objectweb.asm.Type.OBJECT
+                                        && hierarchy != null && hierarchy.isSubclassOf(captured[k].getInternalName(), implArgs[k].getInternalName())) {
+                                    captured[k] = implArgs[k];
+                                    widened = true;
+                                }
+                            }
+                            if (widened) indy.desc = org.objectweb.asm.Type.getMethodDescriptor(impl.getReturnType(), captured);
+                        }
                         n++;
                     }
                     continue;
